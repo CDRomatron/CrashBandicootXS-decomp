@@ -6,6 +6,9 @@ matching build: `make` builds the changed ROM, and `make compare` fails,
 as it should. The Archipelago patch is the difference between this ROM
 and the original.
 
+For the exact ROM and RAM addresses a randomizer or an Archipelago
+client needs, see `docs/ap_integration.md`.
+
 ## The idea: two inventories
 
 The game used to keep one progress block (`GameProgress`,
@@ -202,6 +205,10 @@ tree's root, as for the original (INSTALL.md); `make compare` now says
 FAILED, which is expected. The block's address (0x0203FF00) is fixed and
 does not move with the code.
 
+`dist/crashbandicootxs_archipelago.bps` is the BPS delta from the retail
+ROM to this build, made with `tools/make_bps.py` (see
+`docs/ap_integration.md`, "Patching a retail ROM").
+
 `tools/ap_boottest.py` boots the ROM in mGBA (its GDB stub) and checks
 the block, the boss gate, a local crystal, and solo mode with a changed
 level order (`--script block|gate|boss|crystal|solo`).
@@ -212,7 +219,7 @@ level order (`--script block|gate|boss|crystal|solo`).
 - `engine/src/game/archipelago/ap_config.cpp`: the configuration table's defaults.
 - `games/xs/ldscript.txt`: links `ap_state.o` and `ap_config.o` at the end of the ROM section.
 - `engine/src/game/ui/level_select_entry.cpp`, `level_select.cpp`: the level order.
-- `tools/ap_locations.py`, `tools/ap_config.py`, `tools/ApEditor/`, `tools/ap_boottest.py`: the tools.
+- `tools/ap_locations.py`, `tools/ap_config.py`, `tools/ApEditor/`, `tools/ap_boottest.py`, `tools/make_bps.py`: the tools.
 - `engine/src/engine/sys/memory.cpp`: the heap leaves the block out.
 - `engine/src/game/level/game_progress.cpp`: the counts.
 - `engine/src/game/level/level_state.cpp`, `level_state.hpp`: the powers, the boss bits, the sync on load.
