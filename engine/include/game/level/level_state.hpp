@@ -193,6 +193,14 @@ public:
     /* u8, not bool: as a bool, `flags >> 7` gets a `!= 0` test the ROM
      * doesn't have (#855). */
     u8 HasDoubleJump();
+    /* Archipelago: the four above are the powers *received*
+     * (gApState.recv.items); these are the bosses beaten in this game
+     * (the progress block's power bits), which the bosses and their
+     * "on_clear" test so that a boss gives its reward once. */
+    bool HasLocalTornadoSpin();
+    bool HasLocalSuperBodySlam();
+    bool HasLocalTurboRun();
+    bool HasLocalDoubleJump();
     void ResetCrateCount();
     void ResetWumpa();
     void ResetLives();

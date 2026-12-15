@@ -160,4 +160,5 @@ LevelState::LevelState()
     Display::SetObjMapping1D();
     Display::CommitDispcnt();
     unusedFlags = zero;
+    ApInit(); // Archipelago: the block shared with the client
 }

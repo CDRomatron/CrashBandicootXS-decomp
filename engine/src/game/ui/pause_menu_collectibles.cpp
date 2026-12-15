@@ -25,19 +25,19 @@ void PauseMenu::DrawPowersPage()
 {
     s32 none = 1;
 
-    if (progress->flags & PROGRESS_FLAG_SUPER_BODY_SLAM) {
+    if (ApItems() & PROGRESS_FLAG_SUPER_BODY_SLAM) {
         powerIcons[0]->DrawWithOffset(0, 0);
         none = 0;
     }
-    if (progress->flags & PROGRESS_FLAG_DOUBLE_JUMP) {
+    if (ApItems() & PROGRESS_FLAG_DOUBLE_JUMP) {
         powerIcons[1]->DrawWithOffset(0, 0);
         none = 0;
     }
-    if (progress->flags & PROGRESS_FLAG_TORNADO_SPIN) {
+    if (ApItems() & PROGRESS_FLAG_TORNADO_SPIN) {
         powerIcons[2]->DrawWithOffset(0, 0);
         none = 0;
     }
-    if (progress->flags & PROGRESS_FLAG_TURBO_RUN) {
+    if (ApItems() & PROGRESS_FLAG_TURBO_RUN) {
         powerIcons[3]->DrawWithOffset(0, 0);
         none = 0;
     }
@@ -60,13 +60,13 @@ void PauseMenu::DrawPowersPage()
  * of the total. */
 void PauseMenu::DrawGemsPage()
 {
-    if (progress->flags & PROGRESS_FLAG_RED_GEM)
+    if (ApItems() & PROGRESS_FLAG_RED_GEM)
         gemIcons[1]->DrawWithOffset(0, 0);
-    if (progress->flags & PROGRESS_FLAG_GREEN_GEM)
+    if (ApItems() & PROGRESS_FLAG_GREEN_GEM)
         gemIcons[2]->DrawWithOffset(0, 0);
-    if (progress->flags & PROGRESS_FLAG_BLUE_GEM)
+    if (ApItems() & PROGRESS_FLAG_BLUE_GEM)
         gemIcons[3]->DrawWithOffset(0, 0);
-    if (progress->flags & PROGRESS_FLAG_YELLOW_GEM)
+    if (ApItems() & PROGRESS_FLAG_YELLOW_GEM)
         gemIcons[4]->DrawWithOffset(0, 0);
     gemIcons[0]->DrawWithOffset(0, 0);
 

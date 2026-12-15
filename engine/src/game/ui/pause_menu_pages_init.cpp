@@ -105,7 +105,7 @@ void PauseMenu::InitRelicsPage()
     FormatDecimal(progress->CountGoldRelics(), goldCount);
     FormatDecimal(progress->CountPlatinumRelics(), platinumCount);
     FormatDecimal(progress->CountRelics(), relicCount);
-    FormatDecimal(RELIC_TOTAL, relicTotal);
+    FormatDecimal(3 * RELIC_TOTAL, relicTotal); // Archipelago: three relics a level
 }
 
 /* The time trial page (docs/rom_map.md's overlay_ui "Correction"

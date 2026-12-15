@@ -499,6 +499,12 @@ SECTIONS
         build/crashbandicootxs/src/game/vehicles/actor_destructors.o(.gnu.linkonce.d._vt.Q34Game6Bosses17HovercraftSideGun); /* gHovercraftSideGunVtable */
         build/crashbandicootxs/src/game/vehicles/actor_destructors.o(.gnu.linkonce.d._vt.Q34Game6Bosses21HovercraftCannonFlash); /* gHovercraftCannonFlashVtable */
         build/crashbandicootxs/src/game/ui/company_logos_ctor.o(.gnu.linkonce.d._vt.Q34Game2Ui9LogoActor); /* gLogoActorVtable */
+        /* Archipelago (docs/archipelago.md): not in the original ROM */
+        . = ALIGN(4);
+        build/crashbandicootxs/src/game/archipelago/ap_state.o(.text);
+        build/crashbandicootxs/src/game/archipelago/ap_state.o(.rodata);
+        . = ALIGN(4);
+        build/crashbandicootxs/src/game/archipelago/ap_config.o(.rodata);
 
 	} = 0
 

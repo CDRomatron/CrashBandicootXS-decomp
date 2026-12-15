@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""The Archipelago boot test (docs/archipelago.md): plays the ROM in
+headless mGBA (tools/boottest.py's driver) and checks the split between
+the local progress (the locations) and the received items. Run it in the
+tree's root after `make`:
+
+    python3 tools/ap_boottest.py [--script NAME ...] [--out LOG.json]
+
+Each script boots a fresh copy of the ROM with no save:
+
+- block: at the level select, the shared block at 0x0203FF00 has its
+  magic, version 1, and the ready and in-game status bits, and nothing
+  received;
+- gate: world 1's five levels cleared *locally* (their crystal bits poked
+  into the save block) don't show the boss entry; received crystals
+  (recv.crystals = 5, poked into the shared block) do, once the page is
+  laid out again;
+- boss: Dingodile, beaten (the room exit poked, as the power pickup does):
+  its location (locations[20] bit 6) and its local power bit (localFlags
+  bit 5) are set, while the power is *not* received (recv.items stays 0);
+- crystal: Jungle Jam with the crystal picked up (its bit poked into the
+  level's progress word), then won (room exits poked until the level
+  select): the crystal location (locations[0] bit 0) is set, the received
+  crystal count stays 0;
+- solo: a copy of the ROM patched (tools/ap_config.py) to solo mode, with
+  slots 0 and 7 of the level order swapped and Just Hangin's crystal
+  (location 56) rewarding the double jump: a new game's cursor stays on
+  world 1 (Jungle Jam's new slot is on world 2, not open), and A on its
+  first entry starts Just Hangin' (level 7); its crystal, won, sets
+  locations[7] bit 0 and the game itself gives the double jump
+  (recv.items bit 7), not a crystal.
+
+Exits 1 if a check fails. mGBA's SDL frontend `mgba` must be on PATH; it
+listens on boottest.py's fixed GDB port, so run one at a time.
+"""
+import argparse
+import json
+import struct
+import sys
+
+sys.path.insert(0, "tools")
+import boottest as B  # noqa: E402
+
+KEY_A, KEY_UP, KEY_DOWN = B.KEY_A, B.KEY_UP, B.KEY_DOWN
+
+
+def _mgba_09_pc_fix():
+    """mGBA 0.9.x (Ubuntu's mgba-sdl) reports the PC of a Thumb breakpoint
+    stop 2 bytes past the breakpoint; boottest.py expects 0.10's exact
+    address. Map such a PC back onto its breakpoint."""
+    bp, reg = B.Gdb.bp, B.Gdb.reg
+
+    def bp_rec(self, addr, on=True):
+        bps = self.__dict__.setdefault("_bps", set())
+        (bps.add if on else bps.discard)(addr)
+        return bp(self, addr, on)
+
+    def reg_fix(self, n):
+        v = reg(self, n)
+        if n == 15:
+            bps = self.__dict__.get("_bps", set())
+            if (v & ~1) not in bps and ((v & ~1) - 2) in bps:
+                v -= 2
+        return v
+    B.Gdb.bp, B.Gdb.reg = bp_rec, reg_fix
+
+
+_mgba_09_pc_fix()
+
+AP = 0x0203FF00  # gApState (ap_state.h)
+AP_MAGIC = b"CXSAP01\0"
+AP_VERSION, AP_STATUS, AP_RECV, AP_LOCAL_FLAGS, AP_LOCATIONS = 0x08, 0x09, 0x0C, 0x14, 0x18
+RECV_CRYSTALS, RECV_ITEMS = AP_RECV + 2, AP_RECV + 7
+
+LS_LAST_INDEX, LS_WORLD, LS_SAVE = 0x04, 0x0C, 0x9C  # LevelSelect (level_select.hpp)
+PROGRESS_FLAGS, PROGRESS_LEVELS = 2, 4  # GameProgress
+LEVEL_STATE_PROGRESS = 0  # LevelState::progress, the head of the level state
+FLAG_SUPER_BODY_SLAM = 0x20
+LEVEL_JUNGLE_JAM, LEVEL_DINGODILE = 0, 20
+
+
+def u32(g, addr):
+    return struct.unpack("<I", g.read(addr, 4))[0]
+
+
+def event(st, *e):
+    st.events.append([st.frame] + list(e))
+
+
+def ap_block(st, tag):
+    def read(g):
+        d = g.read(AP, 0x38)
+        event(st, "Ap", tag, {
+            "magic": d[0:8].hex(), "version": d[AP_VERSION], "status": d[AP_STATUS],
+            "recv": d[AP_RECV:AP_RECV + 8].hex(), "localFlags": d[AP_LOCAL_FLAGS],
+            "locations": list(d[AP_LOCATIONS:AP_LOCATIONS + 25])})
+    return read
+
+
+def to_level_select(st):
+    yield from B.until_song(st, B.SONG_WARP_ROOM)
+    yield from B.wait(90)
+
+
+def press(keys, after=100):
+    yield from B.wait(4, keys)
+    yield from B.wait(after)
+
+
+def until_level_select(st, poke_exit, limit=4000):
+    """Pokes the room exit every 60 frames and presses A through dialogs
+    and cutscenes until the level select's song plays."""
+    start = len(st.events)
+    for i in range(limit):
+        if any(e[1] == "PlaySong" and e[2] == B.SONG_WARP_ROOM for e in st.events[start:]):
+            return
+        if i % 60 == 30:
+            st.actions.append(poke_exit)
+        yield (0, 0, KEY_A, 0)[(i // 4) % 4] if i > 120 else 0
+    raise RuntimeError("never back at the level select")
+
+
+def script_block(st, syms):
+    yield from to_level_select(st)
+    st.actions.append(ap_block(st, "level select"))
+    yield from B.wait(2)
+
+
+def script_gate(st, syms):
+    def select(g):
+        return u32(g, syms["gLevelSelect"])
+
+    def page(tag):
+        def read(g):
+            ls = select(g)
+            event(st, "Page", tag, {"world": u32(g, ls + LS_WORLD), "last_index": u32(g, ls + LS_LAST_INDEX)})
+        return read
+
+    def clear_world1_locally(g):
+        save = u32(g, select(g) + LS_SAVE)
+        for lv in range(5):
+            a = save + PROGRESS_LEVELS + 4 * lv
+            g.write(a, struct.pack("<I", u32(g, a) | 1))
+        # the next page opens with the local boss bit, so the page can be
+        # turned and turned back (which lays the entries out again)
+        g.write(save + PROGRESS_FLAGS, bytes([g.read(save + PROGRESS_FLAGS, 1)[0] | FLAG_SUPER_BODY_SLAM]))
+        event(st, "Poke", "world 1 cleared locally")
+
+    def receive_crystals(n):
+        def poke(g):
+            g.write(AP + RECV_CRYSTALS, bytes([n]))
+            event(st, "Poke", "recv.crystals", n)
+        return poke
+
+    yield from to_level_select(st)
+    st.actions.append(page("start"))
+    st.actions.append(clear_world1_locally)
+    yield from press(KEY_UP)
+    yield from press(KEY_DOWN, 250)
+    st.actions.append(page("local crystals only"))
+    st.actions.append(receive_crystals(4))
+    yield from press(KEY_UP)
+    yield from press(KEY_DOWN, 250)
+    st.actions.append(page("4 received"))
+    st.actions.append(receive_crystals(5))
+    yield from press(KEY_UP)
+    yield from press(KEY_DOWN, 250)
+    st.actions.append(page("5 received"))
+    yield from B.wait(2)
+
+
+def exit_room(syms, st):
+    def poke(g):
+        g.write(syms["gRoomExitRequested"], b"\1")
+    return poke
+
+
+def script_boss(st, syms):
+    yield from to_level_select(st)
+    st.level = LEVEL_DINGODILE
+    yield from press(KEY_A, 300)
+    yield from until_level_select(st, exit_room(syms, st))
+    yield from B.wait(60)
+    st.actions.append(ap_block(st, "after Dingodile"))
+    yield from B.wait(2)
+
+
+def script_crystal(st, syms):
+    def pick_crystal(g):
+        ls = u32(g, syms["gLevelState"])
+        a = ls + LEVEL_STATE_PROGRESS + PROGRESS_LEVELS + 4 * LEVEL_JUNGLE_JAM
+        g.write(a, struct.pack("<I", u32(g, a) | 1))
+        event(st, "Poke", "jungle jam crystal picked up")
+
+    yield from to_level_select(st)
+    st.level = LEVEL_JUNGLE_JAM
+    yield from press(KEY_A, 300)
+    st.actions.append(pick_crystal)
+    yield from B.wait(2)
+    yield from until_level_select(st, exit_room(syms, st))
+    yield from B.wait(60)
+    st.actions.append(ap_block(st, "after Jungle Jam"))
+    yield from B.wait(2)
+
+
+LEVEL_JUST_HANGIN = 7
+SOLO_PATCH = ["--solo", "--order", "7,1,2,3,4,5,6,0,8,9,10,11,12,13,14,15,16,17,18,19",
+              "--reward", "56=13", "--reward", "0=0"]
+
+
+def script_solo(st, syms):
+    def pick_crystal(g):
+        ls = u32(g, syms["gLevelState"])
+        a = ls + LEVEL_STATE_PROGRESS + PROGRESS_LEVELS + 4 * LEVEL_JUST_HANGIN
+        g.write(a, struct.pack("<I", u32(g, a) | 1))
+        event(st, "Poke", "just hangin' crystal picked up")
+
+    yield from to_level_select(st)
+    st.actions.append(ap_block(st, "solo level select"))
+    yield from press(KEY_A, 300)  # the first entry, no override
+    st.actions.append(pick_crystal)
+    yield from B.wait(2)
+    yield from until_level_select(st, exit_room(syms, st))
+    yield from B.wait(60)
+    st.actions.append(ap_block(st, "after Just Hangin'"))
+    yield from B.wait(2)
+
+
+SCRIPTS = {"block": script_block, "gate": script_gate, "boss": script_boss, "crystal": script_crystal,
+           "solo": script_solo}
+
+
+def check(name, log):
+    ev = log["events"]
+
+    def kind(k):
+        return [e[2:] for e in ev if e[1] == k]
+    fails = []
+
+    def need(ok, what):
+        if not ok:
+            fails.append(what)
+    need(log["end"].startswith("done"), "the run ended: %s" % log["end"])
+    aps = [e[1] for e in kind("Ap")]
+    if name == "block":
+        need(len(aps) == 1, "one block sample")
+        if aps:
+            a = aps[0]
+            need(a["magic"] == AP_MAGIC.hex(), "magic CXSAP01")
+            need(a["version"] == 1, "version 1")
+            need(a["status"] & 3 == 3, "status: ready and in game")
+            need(a["recv"] == "00" * 8, "nothing received")
+    elif name == "gate":
+        pages = {e[0]: e[1] for e in kind("Page")}
+        need(pages.get("start", {}).get("last_index") == 4, "start: world 1 shows its 5 levels, no boss")
+        need(pages.get("local crystals only", {}).get("last_index") == 4,
+             "5 local crystals, none received: still no boss entry")
+        need(pages.get("4 received", {}).get("last_index") == 4, "4 crystals received: no boss entry")
+        need(pages.get("5 received", {}).get("last_index") == 5, "5 crystals received: the boss entry")
+    elif name == "boss":
+        need(bool(aps), "a block sample")
+        if aps:
+            a = aps[0]
+            need(a["locations"][LEVEL_DINGODILE] & 0x40, "locations[Dingodile]: cleared (bit 6)")
+            need(a["localFlags"] & FLAG_SUPER_BODY_SLAM, "localFlags: Dingodile beaten (super body slam bit)")
+            need(a["recv"] == "00" * 8, "the power is not received: recv unchanged")
+    elif name == "solo":
+        chosen = [e[0] for e in kind("LevelChosen")]
+        need(chosen[:1] == [LEVEL_JUST_HANGIN], "the first entry starts Just Hangin' (level 7), not %s" % chosen)
+        need(len(aps) == 2, "two block samples")
+        if len(aps) == 2:
+            need(aps[0]["status"] & 4, "status: solo (bit 2)")
+            a = aps[1]
+            need(a["locations"][LEVEL_JUST_HANGIN] & 1, "locations[Just Hangin']: the crystal")
+            recv = bytes.fromhex(a["recv"])
+            need(recv[7] & 0x80, "the game gave the double jump (recv.items bit 7)")
+            need(recv[2] == 0, "no crystal given (its reward is the double jump)")
+    elif name == "crystal":
+        need(bool(aps), "a block sample")
+        if aps:
+            a = aps[0]
+            need(a["locations"][LEVEL_JUNGLE_JAM] & 1, "locations[Jungle Jam]: the crystal (bit 0)")
+            need(a["recv"] == "00" * 8, "the crystal is not received: recv.crystals stays 0")
+    return fails
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rom", default="crashbandicootxs.gba")
+    ap.add_argument("--elf", default="crashbandicootxs.elf")
+    ap.add_argument("--script", action="append", choices=sorted(SCRIPTS))
+    ap.add_argument("--out")
+    ap.add_argument("--timeout", type=float, default=600, help="seconds per script")
+    args = ap.parse_args()
+    syms, rom = B.read_elf(args.elf)
+    level_bp = B.call_return(rom, syms["RunLevelSelect"], syms["LevelSelectLoop"])
+    logs, failed = {}, False
+    for name in args.script or list(SCRIPTS):
+        rom_path, extra = args.rom, {}
+        if name == "solo":
+            import subprocess
+            import tempfile
+            rom_path = tempfile.mktemp(suffix=".gba")
+            subprocess.run([sys.executable, "tools/ap_config.py", "patch", args.rom, rom_path] + SOLO_PATCH,
+                           check=True)
+            # what LevelSelectLoop returned: the level the entry starts
+            extra = {level_bp: lambda g: ["LevelChosen", g.reg(0)]}
+        log = B.run_script(rom_path, syms, rom, lambda st, f=SCRIPTS[name]: f(st, syms), args.timeout, extra)
+        logs[name] = log
+        fails = check(name, log)
+        failed |= bool(fails)
+        print("%s: %s (%s s)" % (name, "FAILED" if fails else "OK", log["seconds"]))
+        for e in log["events"]:
+            if e[1] != "EEPROMWrite":
+                print("    frame %d: %s" % (e[0], " ".join(json.dumps(x) for x in e[1:])))
+        for f in fails:
+            print("  failed: " + f)
+    if args.out:
+        with open(args.out, "w") as f:
+            json.dump(logs, f, indent=1)
+    print("archipelago boot test: " + ("FAILED" if failed else "OK"))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

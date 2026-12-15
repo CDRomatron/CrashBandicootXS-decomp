@@ -500,14 +500,18 @@ public:
             s32 j;
 
             for (j = 0; j < LEVEL_SELECT_WORLD_LEVELS(world); j++) {
-                s32 k = LEVEL_SELECT_WORLD_FIRST(world) + j;
+                s32 k = ApSlotLevel(LEVEL_SELECT_WORLD_FIRST(world) + j);
 
                 n += save->levels[k].b.cleared;
             }
         }
-        if (LEVEL_SELECT_BOSS_SHOWN(world, n)) {
+        /* Archipelago: the boss (if the page has one) shows once enough crystals are received
+         * (ApBossShown, gApBossCrystals), whatever this page's own
+         * crystals (`n`, which the entries still show). */
+        (void)n;
+        if (LEVEL_SELECT_BOSS_SHOWN(world, LEVEL_SELECT_WORLD_LEVELS(world)) && ApBossShown(world)) {
             positions = LEVEL_SELECT_POSITIONS_ALL_CLEARED(world);
-            lastIndex = n;
+            lastIndex = LEVEL_SELECT_WORLD_LEVELS(world);
         } else {
             positions = LEVEL_SELECT_POSITIONS(world);
             lastIndex = LEVEL_SELECT_WORLD_LEVELS(world) - 1;
@@ -525,7 +529,7 @@ public:
         s32 j;
 
         for (j = 0; j < LEVEL_SELECT_WORLD_LEVELS(w); j++) {
-            if (!save->levels[LEVEL_SELECT_WORLD_FIRST(w) + j].b.cleared)
+            if (!save->levels[ApSlotLevel(LEVEL_SELECT_WORLD_FIRST(w) + j)].b.cleared)
                 return 0;
         }
         return 1;

@@ -326,6 +326,7 @@ void SaveMenu::LoadInput(u32 keys, SaveData *handle)
         }
         gAudioContext->PlaySfx(SFX_MENU_SELECT, 0x100);
         handle->ReadSlot(cursor, &buf);
+        ApLoadSlot(handle->unused_1c0, cursor); // Archipelago: the items received
         gLevelState->UnpackSaveData(&buf.progress);
         gLevelState->SetCurrentLevel(buf.level);
         gAudioContext->SetSfxVolume(buf.sfxVolume);
@@ -442,6 +443,9 @@ void SaveMenu::SaveToSlot(s32 rowIndex)
      * matching the technique noted in docs/matching.md for this class
      * of gap. */
     handleAddr2 = &cartSave;
+    // Archipelago: the items received, with the slot (WriteSlot's checksum
+    // covers them)
+    ApStoreSlot((*handleAddr2)->unused_1c0, rowIndex);
     (*handleAddr2)->WriteSlot(rowIndex, &buf[1]);
     if ((*handleAddr2)->Store()) {
         if (wasSelected) {

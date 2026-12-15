@@ -47,9 +47,11 @@ using Game::Objects::Platform;
 /* The `tag` locals are set before the Sprite::Create call on purpose: the
  * ROM loads the constant into a callee-saved register up front and
  * stores it from there afterwards. */
+/* Archipelago: a gem platform appears once its gem is received
+ * (ApItems), wherever the gem was picked up. */
 void Platform::SpawnGemRed(u32 id, u16 x, u16 y, u16 param)
 {
-    u8 bit = gLevelState->progress.flags & PROGRESS_FLAG_RED_GEM;
+    u8 bit = ApItems() & PROGRESS_FLAG_RED_GEM;
 
     if (bit) {
         Platform *snd;
@@ -77,7 +79,7 @@ void Platform::SpawnGemRed(u32 id, u16 x, u16 y, u16 param)
 
 void Platform::SpawnGemYellow(u32 id, u16 x, u16 y, u16 param)
 {
-    u8 bit = gLevelState->progress.flags & PROGRESS_FLAG_YELLOW_GEM;
+    u8 bit = ApItems() & PROGRESS_FLAG_YELLOW_GEM;
 
     if (bit) {
         Platform *snd;
@@ -106,7 +108,7 @@ void Platform::SpawnGemYellow(u32 id, u16 x, u16 y, u16 param)
 
 void Platform::SpawnGemGreen(u32 id, u16 x, u16 y, u16 param)
 {
-    u8 bit = gLevelState->progress.flags & PROGRESS_FLAG_GREEN_GEM;
+    u8 bit = ApItems() & PROGRESS_FLAG_GREEN_GEM;
 
     if (bit) {
         Platform *snd;
@@ -137,7 +139,7 @@ void Platform::SpawnGemGreen(u32 id, u16 x, u16 y, u16 param)
  * it in a callee-saved register for both uses. */
 void Platform::SpawnGemBlue(u32 id, u16 x, u16 y, u16 param)
 {
-    u8 bit = gLevelState->progress.flags & PROGRESS_FLAG_BLUE_GEM;
+    u8 bit = ApItems() & PROGRESS_FLAG_BLUE_GEM;
 
     if (bit) {
         Platform *snd;

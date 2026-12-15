@@ -150,6 +150,10 @@ public:
 } // namespace Engine
 
 COMPILE_TIME_ASSERT(save_data_hpp, sizeof(Engine::Save::SaveData) == SAVE_DATA_SIZE);
+/* Archipelago: the spare bytes hold each slot's received items
+ * (ApStoreSlot/ApLoadSlot, game/archipelago/ap_state.h). */
+COMPILE_TIME_ASSERT(save_data_hpp, SAVE_DATA_SIZE - 0xc - 4 * sizeof(struct save_slot) >=
+                                       4 * sizeof(struct ApReceived));
 COMPILE_TIME_ASSERT(save_data_hpp, SAVE_DATA_SIZE % 8 == 0);
 
 /* The record the link cable carries (SaveTransfer::data): 0x200 bytes,

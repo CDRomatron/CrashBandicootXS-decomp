@@ -127,7 +127,7 @@ void CortexBossCtrl::Update(MovingSprite *part)
         cannon->y += Q8(0.5);
         part->y += Q8(0.5);
         if (part->y >= INT_TO_Q8(gLevelLayers->layer0->heightPx) + INT_TO_Q8(64)) {
-            if (gLevelState->HasTurboRun())
+            if (gLevelState->HasLocalTurboRun())
                 LevelProgress::RequestRoomExit();
             SetState(part, CORTEX_BOSS_STATE_GONE);
         }
@@ -632,7 +632,7 @@ void CortexBossCtrl::SetState(MovingSprite *, s32 next)
 {
     if (next == CORTEX_BOSS_STATE_DEFEATED) {
         target->mover->SetMode(CORTEX_TARGET_STATE_STOP);
-        if (!gLevelState->HasTurboRun())
+        if (!gLevelState->HasLocalTurboRun())
             Pickups::SpawnPowerBodySlam(0xFFFF, 0x8C, 0x98, 0);
     }
     SetMode(next);

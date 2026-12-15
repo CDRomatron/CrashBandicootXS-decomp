@@ -21,6 +21,7 @@ extern "C" {
 #include "constants/level_flags.h"
 #include "constants/progress_flags.h"
 #include "constants/mask_level.h"
+#include "game/archipelago/ap_state.h"
 }
 
 /* One level's progress word (`GameProgress::levels[level]`;

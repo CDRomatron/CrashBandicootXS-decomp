@@ -132,14 +132,32 @@ LevelSelect::LevelSelect(s32 level)
     dispcnt.bits.bg1 = 1;
     dispcnt.bits.obj = 1;
     if (level <= LEVEL_LAST_NUMBERED) {
-        world = LEVEL_SELECT_WORLD_OF_LEVEL(level);
-        index = LEVEL_SELECT_INDEX_OF_LEVEL(level, world);
+        // Archipelago: the page and entry of the level's slot
+        // (gApConfig.levelOrder)
+        s32 slot = ApLevelSlot(level);
+
+        world = LEVEL_SELECT_WORLD_OF_LEVEL(slot);
+        index = LEVEL_SELECT_INDEX_OF_LEVEL(slot, world);
     } else {
         world = LEVEL_SELECT_WORLD_OF_BOSS(level);
         index = LEVEL_SELECT_WORLD_LEVELS(world);
     }
     nameText = 0;
     save = gLevelState->PackSaveData();
+    ApSetInGame(); // Archipelago: a game was started or loaded
+    /* Archipelago: with a changed level order the level's slot can be on
+     * a page that isn't open yet (a new game's Jungle Jam moved to world
+     * 2): the cursor goes to the last open page's first entry instead. */
+    while (world > 0) {
+        s32 page = world;
+
+        world = page - 1;
+        if (IsNextWorldOpen()) {
+            world = page;
+            break;
+        }
+        index = 0;
+    }
     result = 0;
     bg1 = new LevelSelectPageBg(0, 0x1D);
     BgSetup bg0cnt(2, 0x1E, 2, 3);

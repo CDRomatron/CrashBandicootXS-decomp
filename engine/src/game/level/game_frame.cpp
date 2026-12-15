@@ -266,6 +266,7 @@ load:
              * plays its ending and the credits. None of them sets the
              * level's `cleared` bit. Any other level takes the default:
              * the bit is set when it ended in a category stage. */
+            ApMarkLevelCleared(room.level); // Archipelago: a won level
             switch (room.level) {
                 LEVEL_ON_CLEAR_CASES
             default:
@@ -282,6 +283,8 @@ load:
                     GetCurrentLevelFlags()->w.time = t;
             }
             MemCopy32(&saveData, &progress, sizeof(GameProgress));
+            // Archipelago: the committed block's locations
+            ApSyncLocations(saveData.flags, (const u32 *)saveData.levels);
         }
     }
 }

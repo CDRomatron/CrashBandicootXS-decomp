@@ -327,7 +327,7 @@ void DingodileCtrl::Update(MovingSprite *part)
 
             if (y >= LevelBottom() + INT_TO_Q8(32)) {
                 StartMotion(part, 0);
-                if (gLevelState->HasSuperBodySlam())
+                if (gLevelState->HasLocalSuperBodySlam())
                     LevelProgress::RequestRoomExit();
                 SetState(part, DINGODILE_STATE_GONE);
             }
@@ -345,7 +345,7 @@ void DingodileCtrl::SetState(MovingSprite *part, s32 next)
     SetMode(next);
     switch (next) {
     case DINGODILE_STATE_DEFEATED:
-        if (!gLevelState->HasSuperBodySlam())
+        if (!gLevelState->HasLocalSuperBodySlam())
             Pickups::SpawnPowerTurboRun(0xFFFF, 0xA0, 0xA9, 0);
         StartMotion(part, 3);
         break;

@@ -32,83 +32,38 @@ s32 GameProgress::GetLives() const
  * the game-over screen's totals). The relics are the time-trial medals:
  * a platinum relic for a time within the level's times[2], gold within
  * times[1], sapphire within times[0]. */
+/* Archipelago: every count is of the items *received* (gApState.recv,
+ * game/archipelago/ap_state.h), not of this block, which records what was
+ * picked up in this game (the locations). So the counts are the same for
+ * every block they are called on. Each level has three relic locations,
+ * so up to 3 * RELIC_TOTAL relics can be received. */
 s32 GameProgress::CountPlatinumRelics() const
 {
-    s32 count;
-    s32 i;
-    u32 val;
-
-    count = 0;
-    for (i = 0; i < LEVEL_NUMBERED_COUNT; i++) {
-        val = levels[i].h.time;
-        if (val != 0 && val <= gLevelTable[i].times[2]) {
-            count++;
-        }
-    }
-    return count;
+    return gApState.recv.platinumRelics;
 }
 
 s32 GameProgress::CountGoldRelics() const
 {
-    s32 count;
-    s32 i;
-    u32 val;
-
-    count = 0;
-    for (i = 0; i < LEVEL_NUMBERED_COUNT; i++) {
-        val = levels[i].h.time;
-        if (val != 0 && val <= gLevelTable[i].times[1] && val > gLevelTable[i].times[2]) {
-            count++;
-        }
-    }
-    return count;
+    return gApState.recv.goldRelics;
 }
 
 s32 GameProgress::CountSapphireRelics() const
 {
-    s32 count;
-    s32 i;
-    u32 val;
-
-    count = 0;
-    for (i = 0; i < LEVEL_NUMBERED_COUNT; i++) {
-        val = levels[i].h.time;
-        if (val != 0 && val <= gLevelTable[i].times[0] && val > gLevelTable[i].times[1]) {
-            count++;
-        }
-    }
-    return count;
+    return gApState.recv.sapphireRelics;
 }
 
 s32 GameProgress::CountRelics() const
 {
-    s32 total;
-    /* `b` is needed: inlined, the instructions are reordered */
-    s32 b;
-    /* `c` is needed: inlined, the code is 1 instruction shorter */
-    s32 c;
-
-    total = CountSapphireRelics();
-    b = CountGoldRelics();
-    c = CountPlatinumRelics();
-    total += b;
-    total += c;
-    return total;
+    return CountSapphireRelics() + CountGoldRelics() + CountPlatinumRelics();
 }
 
+/* The clear gems and the four coloured gems received. */
 s32 GameProgress::CountGems() const
 {
-    s32 total;
-    s32 i;
-    s32 result;
-    u8 bits;
+    u8 bits = gApState.recv.items;
+    s32 result = CountClearGems();
 
-    total = 0;
-    for (i = 0; i < LEVEL_NUMBERED_COUNT; i++)
-        total += levels[i].b.flag1 + levels[i].b.flag2;
-    total += levels[LEVEL_FINALE].b.flag1 + levels[LEVEL_FINALE].b.flag2;
-    bits = flags;
-    result = total + TEST_BIT_SIGN_U(bits, PROGRESS_BIT_RED_GEM);
+    result += TEST_BIT_SIGN_U(bits, PROGRESS_BIT_RED_GEM);
     result += TEST_BIT_SIGN_U(bits, PROGRESS_BIT_GREEN_GEM);
     result += TEST_BIT_SIGN_U(bits, PROGRESS_BIT_BLUE_GEM);
     result += TEST_BIT_SIGN_U(bits, PROGRESS_BIT_YELLOW_GEM);
@@ -117,49 +72,30 @@ s32 GameProgress::CountGems() const
 
 s32 GameProgress::CountClearGems() const
 {
-    s32 total;
-    s32 i;
-
-    total = 0;
-    for (i = 0; i < LEVEL_NUMBERED_COUNT; i++)
-        total += levels[i].b.flag1 + levels[i].b.flag2;
-    total += levels[LEVEL_FINALE].b.flag1 + levels[LEVEL_FINALE].b.flag2;
-    return total;
+    return gApState.recv.clearGems;
 }
 
 s32 GameProgress::CountCrystals() const
 {
-    s32 count;
-    s32 i;
-
-    count = 0;
-    for (i = 0; i < LEVEL_NUMBERED_COUNT; i++)
-        count += levels[i].b.cleared;
-    return count;
+    return gApState.recv.crystals;
 }
 
-/* The save's completion percentage: the crystals, gems, relics (a
- * sapphire counts half) and the four powers (PROGRESS_FLAG_*), out of
- * COMPLETION_TOTAL (72 with the ROM's levels: constants/levels.h). */
+/* The completion percentage of the items received: the crystals, gems,
+ * powers and a third of the relics (three relics a level), out of
+ * COMPLETION_TOTAL (72 with the ROM's levels: constants/levels.h), so
+ * every item gives 100%. Neo Cortex's Mega-Mix test reads it. */
 s32 GameProgress::GetCompletionPercent() const
 {
-    s32 total = CountCrystals();
-    s32 gems = CountGems();
-    /* `sapphires`, `golds` are needed: inlined, a call moves */
-    s32 sapphires = CountSapphireRelics();
-    s32 golds = CountGoldRelics();
-    /* `platinums` is needed: inlined, the code is 3 instructions shorter */
-    s32 platinums = CountPlatinumRelics();
-    u8 bits;
+    s32 total = CountCrystals() + CountGems() + CountRelics() / 3;
+    u8 bits = gApState.recv.items;
+    s32 percent;
 
-    total += gems;
-    total += sapphires / 2;
-    total += golds;
-    total += platinums;
-    bits = flags;
-    total += bits >> PROGRESS_BIT_DOUBLE_JUMP;
+    total += TEST_BIT_SIGN_U(bits, PROGRESS_BIT_DOUBLE_JUMP);
     total += TEST_BIT_SIGN_U(bits, PROGRESS_BIT_SUPER_BODY_SLAM);
     total += TEST_BIT_SIGN_U(bits, PROGRESS_BIT_TORNADO_SPIN);
     total += TEST_BIT_SIGN_U(bits, PROGRESS_BIT_TURBO_RUN);
-    return __divsi3(total * 100, COMPLETION_TOTAL);
+    percent = __divsi3(total * 100, COMPLETION_TOTAL);
+    if (percent > 100)
+        percent = 100;
+    return percent;
 }

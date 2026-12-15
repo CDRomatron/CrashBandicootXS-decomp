@@ -414,19 +414,42 @@ void LevelState::GiveDoubleJump()
  * shifting it up into the sign bit and shifting back down unsigned,
  * the same branchless idiom already used for `TestUnusedFlags`'s
  * `!= 0` test (see docs/workflow.md step 7 / matching.md). */
+/* Archipelago: the powers the player has are the ones received
+ * (gApState.recv.items); progress.flags' power bits now only record the
+ * bosses beaten in this game (HasLocal*, below). */
 bool LevelState::HasTornadoSpin()
 {
-    return TEST_BIT_SIGN(progress.flags, PROGRESS_BIT_TORNADO_SPIN);
+    return TEST_BIT_SIGN(ApItems(), PROGRESS_BIT_TORNADO_SPIN);
 }
 
 bool LevelState::HasSuperBodySlam()
 {
-    return TEST_BIT_SIGN(progress.flags, PROGRESS_BIT_SUPER_BODY_SLAM);
+    return TEST_BIT_SIGN(ApItems(), PROGRESS_BIT_SUPER_BODY_SLAM);
 }
 
 bool LevelState::HasTurboRun()
 {
+    return TEST_BIT_SIGN(ApItems(), PROGRESS_BIT_TURBO_RUN);
+}
+
+bool LevelState::HasLocalTornadoSpin()
+{
+    return TEST_BIT_SIGN(progress.flags, PROGRESS_BIT_TORNADO_SPIN);
+}
+
+bool LevelState::HasLocalSuperBodySlam()
+{
+    return TEST_BIT_SIGN(progress.flags, PROGRESS_BIT_SUPER_BODY_SLAM);
+}
+
+bool LevelState::HasLocalTurboRun()
+{
     return TEST_BIT_SIGN(progress.flags, PROGRESS_BIT_TURBO_RUN);
+}
+
+bool LevelState::HasLocalDoubleJump()
+{
+    return TEST_BIT_SIGN(progress.flags, PROGRESS_BIT_DOUBLE_JUMP);
 }
 
 /* GitHub issues #35/#36: 0x080231CC-0x08023488, the remainder of the
@@ -438,7 +461,7 @@ bool LevelState::HasTurboRun()
  * file's own family already covers bits 4-6 of. */
 u8 LevelState::HasDoubleJump()
 {
-    return progress.flags >> PROGRESS_BIT_DOUBLE_JUMP;
+    return ApItems() >> PROGRESS_BIT_DOUBLE_JUMP;
 }
 
 /* +0x70/+0xbc form a counter/threshold pair (`AddBrokenCrate`/
@@ -1009,6 +1032,8 @@ void LevelState::UnpackSaveData(const GameProgress *src)
     lives = snap->lives;
     wumpa = saveData.wumpa;
     maskLevel = snap->maskLevel;
+    // Archipelago: the loaded block's locations
+    ApSyncLocations(saveData.flags, (const u32 *)saveData.levels);
 }
 
 /* Packs `lives`/`wumpa`/`maskLevel` back into `saveData`'s halfword -

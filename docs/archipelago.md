@@ -1,0 +1,226 @@
+# Archipelago support
+
+This branch (`archipelago`) changes the game so that an
+[Archipelago](https://archipelago.gg) client can drive it. It is not a
+matching build: `make` builds the changed ROM, and `make compare` fails,
+as it should. The Archipelago patch is the difference between this ROM
+and the original.
+
+## The idea: two inventories
+
+The game used to keep one progress block (`GameProgress`,
+`engine/include/game/level/game_progress.hpp`) for everything. It is now
+split in two:
+
+| | what it is | who writes it | what reads it |
+|---|---|---|---|
+| **local** (`GameProgress`, saved as before) | what was picked up *in this game*: the Archipelago **locations** | the game | the level select's per-level icons (crystal, gems, time), whether a crystal/gem still spawns in a level, whether a boss gives its reward again, which level-select pages are open |
+| **received** (`gApState.recv`, a fixed RAM block) | what the player *has*: the Archipelago **items** | the client, by emulator RAM writes | every count (the pause menu's X/20 pages, the save menu's rows, the completion percentage), the boss entries of the level select, the four powers, the coloured gem platforms, the pause menu's powers and gems pages |
+
+So, for example, finishing Jungle Jam with its crystal:
+
+- sets the level's crystal bit in the local block, as before: the level
+  select shows the crystal as collected, and the crystal no longer
+  spawns in Jungle Jam;
+- sets `locations[0]` bit 0 in the shared block, which the client reads
+  and sends as a check;
+- does **not** add to the crystal count: the pause menu still says 0/20
+  and the boss stays hidden until the client raises `recv.crystals`.
+
+## The shared block
+
+`engine/include/game/archipelago/ap_state.h` defines it. It is the top
+0x100 bytes of EWRAM, **0x0203FF00** on the GBA (the heap leaves them
+out, `mem_heap_init`). The defined part is 0x38 bytes:
+
+| offset | size | name | written by | meaning |
+|---:|---:|---|---|---|
+| 0x00 | 8 | `magic` | game | `"CXSAP01\0"` once the block is set up (at boot) |
+| 0x08 | 1 | `version` | game | 1 |
+| 0x09 | 1 | `status` | game | bit 0 ready; bit 1 in game (a game was started or a save loaded); bit 2 solo mode (the game writes `recv` itself: the client must not) |
+| 0x0A | 2 | | | reserved |
+| 0x0C | 2 | `recv.receivedIndex` | client | the client's own bookkeeping (for example the index of the next item to receive); the game only saves and restores it |
+| 0x0E | 1 | `recv.crystals` | client | crystals received |
+| 0x0F | 1 | `recv.clearGems` | client | clear gems received (crate gems and gem-path gems) |
+| 0x10 | 1 | `recv.sapphireRelics` | client | sapphire relics received |
+| 0x11 | 1 | `recv.goldRelics` | client | gold relics received |
+| 0x12 | 1 | `recv.platinumRelics` | client | platinum relics received |
+| 0x13 | 1 | `recv.items` | client | bit 0 red gem, 1 yellow gem, 2 green gem, 3 blue gem, 4 turbo run, 5 super body slam, 6 tornado spin, 7 double jump |
+| 0x14 | 1 | `localFlags` | game | the same bits as `recv.items`, for what was done in this game: bits 0-3 the coloured gems picked up, bits 4-7 the boss that gives that power beaten |
+| 0x15 | 3 | | | reserved |
+| 0x18 | 32 | `locations[level]` | game | one byte per level id, below |
+
+`locations[level]` bits:
+
+| bit | meaning |
+|---:|---|
+| 0 | the crystal |
+| 1 | the crate gem (all crates broken) |
+| 2 | the gem-path gem |
+| 3 | a time-trial time within the sapphire time |
+| 4 | ... within the gold time |
+| 5 | ... within the platinum time |
+| 6 | the level was won (for a numbered level, also whenever its crystal is in the save; for a boss, also whenever its power bit is) |
+
+A platinum time is within the gold and sapphire times too, so it sets
+bits 3-5 together: each level has three relic locations.
+
+The locations follow the *committed* progress: the game updates them
+when a level is won (the moment it copies the level's progress into
+`saveData`) and when a save is loaded. A crystal picked up in a level
+that is then quit is not a check, as it isn't in the original game.
+
+Level ids (`constants/levels.h`, generated): 0-19 the numbered levels,
+world by world (0 jungle jam ... 19 final countdown), 20 Dingodile,
+21 N. Gin, 22 Tiny, 23 Neo Cortex, 24 Mega-Mix.
+
+| world | levels | boss | boss gives |
+|---|---|---|---|
+| 1 | 0-4 | 20 Dingodile | super body slam |
+| 2 | 5-9 | 21 N. Gin | double jump |
+| 3 | 10-14 | 22 Tiny | tornado spin |
+| 4 | 15-19 | 23 Neo Cortex | turbo run |
+
+The coloured gems: there are four (red, yellow, green, blue), each in one
+level; `localFlags` says which were picked up, and the level select's
+per-level gem icon still shows them on the level that has it.
+
+### Writing items
+
+The client writes **absolute values**, not increments: after it
+connects, and whenever an item arrives, it computes the counts and the
+`items` bits from the full list of received items and writes them. That
+is idempotent, so it is safe to repeat (on every reconnect, after a
+reset, after a save is loaded).
+
+The game saves the 8 bytes of `recv` with the slot (in the save
+record's spare bytes, 8 per slot) and restores them when the slot is
+loaded, so a save played without the client keeps its items.
+`receivedIndex` is there for a client that prefers to deliver items one
+by one: it can store the index of the next item there, and it is saved
+and restored with the rest.
+
+The client should wait for the magic (and `status` bit 1 for a game in
+progress) before writing: the block is zeroed when the game sets it up
+at boot.
+
+## What changed in the game
+
+- **Counts** (`GameProgress::Count*`, `GetCompletionPercent`,
+  `game_progress.cpp`): from `recv`. Every block they are called on
+  (the pause menu's, the save menu's four rows) shows the received
+  counts. The relic totals are three per level now, so the pause menu's
+  relic page says X/60 (`3 * RELIC_TOTAL`). The completion percentage
+  is the crystals, the gems, the powers and a third of the relics, out
+  of COMPLETION_TOTAL (72): 100% with every item. Neo Cortex's "over 99%
+  completion" test for Mega-Mix uses it.
+- **Boss entries** (`LevelSelect::PlaceItems`): world w's boss shows once
+  `recv.crystals >= gApConfig.bossCrystals[w]` (5, 10, 15, 20 by
+  default; see the configuration table below).
+- **Next world** (`LevelSelect::IsNextWorldOpen`): unchanged, still the
+  *local* power bit: a world's page opens once the boss before it has
+  been beaten in this game.
+- **Powers** (`LevelState::HasTurboRun`, `HasSuperBodySlam`,
+  `HasTornadoSpin`, `HasDoubleJump`): from `recv.items`. The bosses'
+  own "was the reward already given" tests use the local bits instead
+  (`LevelState::HasLocalTurboRun`, ...), so beating a boss always gives
+  its location, whatever the player has received. Beating a boss still
+  shows the power's dialog and cutscene the first time; it no longer
+  gives the power.
+- **Coloured gems**: the gem pickups in the levels and the level
+  select's icons use the local bits (the gem is a location); the gem
+  platforms (the paths they open) and the pause menu's gems page use
+  `recv.items`.
+
+## The configuration table: solo mode and the level order
+
+`gApConfig` (`ap_state.h`, its defaults in `ap_config.cpp`) is a
+0x12C-byte ROM table that a patcher rewrites in the built ROM. Find it
+by its magic, `CXSAPCFG` (the only copy in the ROM), or by the map
+file's `gApConfig`. The code reads it from the ROM, so a patched table
+takes effect without rebuilding.
+
+| offset | size | name | meaning |
+|---:|---:|---|---|
+| 0x00 | 8 | `magic` | `CXSAPCFG` |
+| 0x08 | 1 | `version` | 1 |
+| 0x09 | 1 | `flags` | bit 0: **solo mode**; clear: Archipelago mode |
+| 0x0A | 2 | | reserved |
+| 0x0C | 4 | `bossCrystals` | the crystals received that show world w's boss |
+| 0x10 | 20 | `levelOrder` | the level id (0-19) on each level-select slot: slot = world × 5 + entry |
+| 0x24 | 264 | `rewards` | solo mode: the item each location gives |
+
+**Archipelago mode** (flags bit 0 clear, the default) is as described
+above: the client writes `recv`.
+
+**Solo mode** (bit 0 set): the game fills `recv` itself. Each time the
+locations change (a level won, a save loaded) it recomputes `recv` from
+every checked location and `rewards`, so an item is never given twice
+and a loaded save gives the same items. `status` bit 2 says solo mode.
+
+Location ids (the index of `rewards`): `level × 8 + bit`, the bit as in
+`locations[level]`; and 256 + a coloured gem's bit for picking it up
+(256 red, 257 yellow, 258 green, 259 blue). Item ids:
+
+| id | item | id | item |
+|---:|---|---:|---|
+| 0 | nothing | 7 | Yellow Gem |
+| 1 | Crystal | 8 | Green Gem |
+| 2 | Clear Gem | 9 | Blue Gem |
+| 3 | Sapphire Relic | 10 | Turbo Run |
+| 4 | Gold Relic | 11 | Super Body Slam |
+| 5 | Platinum Relic | 12 | Tornado Spin |
+| 6 | Red Gem | 13 | Double Jump |
+
+The default table gives what the original game does (a crystal gives a
+crystal, both gems a clear gem, each relic time its relic, a boss its
+power, a coloured gem itself), so a solo ROM with the defaults plays
+like the original.
+
+`tools/ap_locations.py` writes `ap_locations.json`: the 112 real
+locations (20 crystals, 20 crate gems, 4 gem-path gems, 60 relic times,
+4 bosses, 4 coloured gems) with their ids, names and default items,
+from the level data.
+
+**Level order**: the level select puts `levelOrder[slot]` on each slot
+(`LevelSelectEntry::SetLevel`); after a level, the cursor goes back to
+that level's slot (`ApLevelSlot`); a world's boss shows, and the world
+counts as cleared, from the levels on its own slots. The bosses stay
+where they are (the world after a boss opens with that boss's power);
+only the 20 numbered levels move. An id over 19 leaves that slot's own
+level.
+
+### Tools
+
+- `tools/ap_config.py show ROM` and `tools/ap_config.py patch ROM OUT [--solo|--ap] [--order ...] [--bosses ...] [--reward ID=ITEM ...] [--json CONFIG]`: read or write the table.
+- `tools/ApEditor` (C# WPF, .NET 8): edits the mode, the boss thresholds, the level order and the solo rewards (with a seeded shuffle that has no logic, so a shuffle may not be beatable), loads and saves the same JSON as `ap_config.py`, writes a test ROM (a copy of the built ROM with only the table changed), and can rebuild the decomp in WSL. Build it with `dotnet build tools/ApEditor -c Release`, then run `tools/ApEditor/bin/Release/net8.0-windows/ApEditor.exe` (it finds the decomp folder from where it runs). The rebuild command defaults to `wsl.exe -d Ubuntu -- bash /home/short/build_wsl.sh`; set `AP_EDITOR_BUILD` to change it.
+
+## Building
+
+`make` builds `crashbandicootxs.gba` and `crashbandicootxs.map` in the
+tree's root, as for the original (INSTALL.md); `make compare` now says
+FAILED, which is expected. The block's address (0x0203FF00) is fixed and
+does not move with the code.
+
+`tools/ap_boottest.py` boots the ROM in mGBA (its GDB stub) and checks
+the block, the boss gate, a local crystal, and solo mode with a changed
+level order (`--script block|gate|boss|crystal|solo`).
+
+## Files
+
+- `engine/include/game/archipelago/ap_state.h`, `engine/src/game/archipelago/ap_state.cpp`: the block, the solo rewards, the level order.
+- `engine/src/game/archipelago/ap_config.cpp`: the configuration table's defaults.
+- `games/xs/ldscript.txt`: links `ap_state.o` and `ap_config.o` at the end of the ROM section.
+- `engine/src/game/ui/level_select_entry.cpp`, `level_select.cpp`: the level order.
+- `tools/ap_locations.py`, `tools/ap_config.py`, `tools/ApEditor/`, `tools/ap_boottest.py`: the tools.
+- `engine/src/engine/sys/memory.cpp`: the heap leaves the block out.
+- `engine/src/game/level/game_progress.cpp`: the counts.
+- `engine/src/game/level/level_state.cpp`, `level_state.hpp`: the powers, the boss bits, the sync on load.
+- `engine/src/game/level/game_frame.cpp`: the sync when a level is won.
+- `engine/src/game/level/spawn_markers.cpp`: `ApInit` when the level state is made.
+- `packages/crashdata/src/crashdata/levels/__init__.py`: the bosses' "on_clear" tests the local bits.
+- `engine/include/game/ui/level_select.hpp`: the boss entries.
+- `engine/src/game/objects/spawn_gem_platforms.cpp`: the gem platforms.
+- `engine/src/game/ui/pause_menu_collectibles.cpp`, `pause_menu_pages_init.cpp`: the powers and gems pages, the relic total.
+- `engine/src/game/bosses/cortex.cpp`, `dingodile.cpp`, `tiny.cpp`: the bosses' reward tests.
+- `engine/src/game/ui/save_menu_input.cpp`: `recv` saved with a slot and loaded with it.

@@ -3394,7 +3394,9 @@ def level_on_clear_h(data):
         power = oc.get("power")
         if power:
             p = power_name(power)
-            lines.append("    if (!Has%s()) {" % p)
+            # Archipelago: whether the boss was beaten in this game, not
+            # whether the power was received (LevelState::HasLocal<Power>)
+            lines.append("    if (!HasLocal%s()) {" % p)
             if oc.get("open_world"):
                 lines.append("        LevelSelect::SetNewWorldOpened();")
             lines += ["        Give%s();" % p, "        Show%sDialog();" % p]
