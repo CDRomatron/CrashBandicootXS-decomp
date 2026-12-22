@@ -504,6 +504,10 @@ SECTIONS
         build/crashbandicootxs/src/game/archipelago/ap_state.o(.text);
         build/crashbandicootxs/src/game/archipelago/ap_state.o(.rodata);
         . = ALIGN(4);
+        build/crashbandicootxs/src/game/archipelago/ap_display.o(.text);
+        build/crashbandicootxs/src/game/archipelago/ap_display.o(.rodata);
+        build/crashbandicootxs/src/game/ui/level_select.o(.rodata); /* SetRecordIcons' */
+        . = ALIGN(4);
         build/crashbandicootxs/src/game/archipelago/ap_config.o(.rodata);
 
 	} = 0

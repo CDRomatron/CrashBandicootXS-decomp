@@ -28,7 +28,11 @@ Each script boots a fresh copy of the ROM with no save:
   world 1 (Jungle Jam's new slot is on world 2, not open), and A on its
   first entry starts Just Hangin' (level 7); its crystal, won, sets
   locations[7] bit 0 and the game itself gives the double jump
-  (recv.items bit 7), not a crystal.
+  (recv.items bit 7), not a crystal;
+- display: a copy patched so that Jungle Jam's locations hold other items:
+  the level select's five icons have those items' art; the crystal's
+  pickup is a platinum relic in its own palette, and touching it still
+  sets the crystal's bit.
 
 Exits 1 if a check fails. mGBA's SDL frontend `mgba` must be on PATH; it
 listens on boottest.py's fixed GDB port, so run one at a time.
@@ -107,16 +111,16 @@ def press(keys, after=100):
     yield from B.wait(after)
 
 
-def until_level_select(st, poke_exit, limit=4000):
-    """Pokes the room exit every 60 frames and presses A through dialogs
-    and cutscenes until the level select's song plays."""
+def until_level_select(st, poke_exit, limit=4000, start_too=False):
+    """Pokes the room exit every 60 frames and presses A (and Start, which
+    the dialog after a boss waits for) through dialogs and cutscenes until the level select's song plays."""
     start = len(st.events)
     for i in range(limit):
         if any(e[1] == "PlaySong" and e[2] == B.SONG_WARP_ROOM for e in st.events[start:]):
             return
         if i % 60 == 30:
             st.actions.append(poke_exit)
-        yield (0, 0, KEY_A, 0)[(i // 4) % 4] if i > 120 else 0
+        yield (B.KEY_START if start_too else 0, 0, KEY_A, 0)[(i // 4) % 4] if i > 120 else 0
     raise RuntimeError("never back at the level select")
 
 
@@ -152,19 +156,38 @@ def script_gate(st, syms):
             event(st, "Poke", "recv.crystals", n)
         return poke
 
+    def turn_to(world, key):
+        """Presses `key` until the page is `world`'s: presses are ignored
+        while a page settles."""
+        def read(g):
+            st.world = u32(g, select(g) + LS_WORLD)
+        for tries in range(1, 9):
+            st.world = None
+            yield from press(key, 150)
+            st.actions.append(read)
+            yield from B.wait(3)
+            if st.world == world:
+                event(st, "Turned", world, tries)
+                yield from B.wait(60)
+                return
+        raise RuntimeError("the page never turned to world %d" % (world + 1))
+
     yield from to_level_select(st)
     st.actions.append(page("start"))
     st.actions.append(clear_world1_locally)
-    yield from press(KEY_UP)
-    yield from press(KEY_DOWN, 250)
+    yield from B.wait(4)  # actions run a frame late: sample before the next press
+    yield from turn_to(1, KEY_UP)
+    yield from turn_to(0, KEY_DOWN)
     st.actions.append(page("local crystals only"))
     st.actions.append(receive_crystals(4))
-    yield from press(KEY_UP)
-    yield from press(KEY_DOWN, 250)
+    yield from B.wait(4)  # actions run a frame late: sample before the next press
+    yield from turn_to(1, KEY_UP)
+    yield from turn_to(0, KEY_DOWN)
     st.actions.append(page("4 received"))
     st.actions.append(receive_crystals(5))
-    yield from press(KEY_UP)
-    yield from press(KEY_DOWN, 250)
+    yield from B.wait(4)  # actions run a frame late: sample before the next press
+    yield from turn_to(1, KEY_UP)
+    yield from turn_to(0, KEY_DOWN)
     st.actions.append(page("5 received"))
     yield from B.wait(2)
 
@@ -179,7 +202,7 @@ def script_boss(st, syms):
     yield from to_level_select(st)
     st.level = LEVEL_DINGODILE
     yield from press(KEY_A, 300)
-    yield from until_level_select(st, exit_room(syms, st))
+    yield from until_level_select(st, exit_room(syms, st), start_too=True)
     yield from B.wait(60)
     st.actions.append(ap_block(st, "after Dingodile"))
     yield from B.wait(2)
@@ -226,7 +249,68 @@ def script_solo(st, syms):
     yield from B.wait(2)
 
 
-SCRIPTS = {"block": script_block, "gate": script_gate, "boss": script_boss, "crystal": script_crystal,
+# Jungle Jam's locations as other items: its crystal a platinum relic, its
+# crate gem another player's, its relics a crystal, Tornado Spin, nothing
+DISPLAY_PATCH = ["--ap", "--display", "0=5", "--display", "1=14", "--display", "3=1",
+                 "--display", "4=12", "--display", "5=0"]
+JUNGLE_JAM_CRYSTAL = (3410, 253)  # games/xs/data/levels/jungle_jam/main/room.json
+EVENT_CRYSTAL = 27
+LS_SPRITES, LS_PLATINUM = 0x40, 0xAC
+SPRITE_KIND, SPRITE_BANK, SPRITE_PALETTE, SPRITE_TAG = 0x0A, 0x20, 0x29, 0x2D
+
+
+def script_display(st, syms):
+    """The items shown on the level select and by a pickup: each sprite's
+    [bank, animation], and whether the pickup has its item's palette."""
+    def art(g, sprite):
+        return [(u32(g, sprite + SPRITE_BANK) - syms["gSpriteBanks"]) // 12, g.read(sprite + SPRITE_TAG, 1)[0]]
+
+    def panel(g):
+        ls = u32(g, syms["gLevelSelect"])
+        icons = [u32(g, ls + LS_SPRITES + 4 * i) for i in (2, 3, 5, 6)] + [u32(g, ls + LS_PLATINUM)]
+        event(st, "Panel", [art(g, s) for s in icons])
+
+    def pickup(tag):
+        def read(g):
+            parts = u32(g, syms["gTouchableList"])
+            n, items = u32(g, parts + 4), u32(g, parts + 0x0C)
+            found = []
+            for i in range(n):
+                s = u32(g, items + 4 * i)
+                if g.read(s + SPRITE_KIND, 1)[0] != EVENT_CRYSTAL:
+                    continue
+                bank, anim = art(g, s)
+                palette = g.read(u32(g, u32(g, s + SPRITE_BANK)) + 0x1C * anim + 0x14, 1)[0]
+                slot = g.read(u32(g, u32(g, syms["gPaletteCache"]) + 8) + palette, 1)[0]
+                found.append([bank, anim, slot == g.read(s + SPRITE_PALETTE, 1)[0] & 15])
+            progress = u32(g, syms["gLevelState"]) + LEVEL_STATE_PROGRESS + PROGRESS_LEVELS
+            event(st, "Pickup", tag, {"art": found, "crystal": u32(g, progress) & 1})
+        return read
+
+    def move(x, y):
+        def poke(g):
+            g.write(u32(g, syms["gPlayer"]), struct.pack("<ii", x << 8, y << 8))
+        return poke
+
+    yield from to_level_select(st)
+    st.actions.append(panel)
+    yield from B.wait(4)  # read before A leaves the level select
+    st.level = LEVEL_JUNGLE_JAM
+    yield from press(KEY_A, 150)
+    st.actions.append(pickup("before"))
+    x, y = JUNGLE_JAM_CRYSTAL
+    for _ in range(620):  # beside it until the camera is there
+        st.actions.append(move(x - 48, y - 6))
+        yield 0
+    for _ in range(12):
+        st.actions.append(move(x, y + 4))
+        yield 0
+    yield from B.wait(5)
+    st.actions.append(pickup("after"))
+    yield from B.wait(2)
+
+
+SCRIPTS = {"display": script_display, "block": script_block, "gate": script_gate, "boss": script_boss, "crystal": script_crystal,
            "solo": script_solo}
 
 
@@ -252,6 +336,7 @@ def check(name, log):
             need(a["recv"] == "00" * 8, "nothing received")
     elif name == "gate":
         pages = {e[0]: e[1] for e in kind("Page")}
+        need(len(pages) == 4 and all(p["world"] == 0 for p in pages.values()), "every sample is of world 1's page")
         need(pages.get("start", {}).get("last_index") == 4, "start: world 1 shows its 5 levels, no boss")
         need(pages.get("local crystals only", {}).get("last_index") == 4,
              "5 local crystals, none received: still no boss entry")
@@ -275,6 +360,14 @@ def check(name, log):
             recv = bytes.fromhex(a["recv"])
             need(recv[7] & 0x80, "the game gave the double jump (recv.items bit 7)")
             need(recv[2] == 0, "no crystal given (its reward is the double jump)")
+    elif name == "display":
+        need(kind("Panel") == [[[[33, 1], [56, 1], [37, 0], [38, 0], [35, 0]]]],
+             "the panel: platinum relic, multiworld, crystal, tornado spin, wumpa")
+        picks = {e[0]: e[1] for e in kind("Pickup")}
+        need(picks.get("before") == {"art": [[33, 1, True]], "crystal": 0},
+             "the crystal's pickup is a platinum relic in its own palette")
+        need(picks.get("after") == {"art": [], "crystal": 1},
+             "touching it collects the level's crystal location")
     elif name == "crystal":
         need(bool(aps), "a block sample")
         if aps:
@@ -297,12 +390,13 @@ def main():
     logs, failed = {}, False
     for name in args.script or list(SCRIPTS):
         rom_path, extra = args.rom, {}
-        if name == "solo":
+        if name in ("solo", "display"):
             import subprocess
             import tempfile
             rom_path = tempfile.mktemp(suffix=".gba")
-            subprocess.run([sys.executable, "tools/ap_config.py", "patch", args.rom, rom_path] + SOLO_PATCH,
-                           check=True)
+            subprocess.run([sys.executable, "tools/ap_config.py", "patch", args.rom, rom_path]
+                           + (SOLO_PATCH if name == "solo" else DISPLAY_PATCH), check=True)
+        if name == "solo":
             # what LevelSelectLoop returned: the level the entry starts
             extra = {level_bp: lambda g: ["LevelChosen", g.reg(0)]}
         log = B.run_script(rom_path, syms, rom, lambda st, f=SCRIPTS[name]: f(st, syms), args.timeout, extra)

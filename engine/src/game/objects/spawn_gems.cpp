@@ -1,6 +1,8 @@
 #include "game/level/spawners.hpp"
 #include "game/level/level_state.hpp"
 
+#include "game/archipelago/ap_display.hpp"
+
 extern "C" {
 #include "game/bosses/bosses.h"
 #include "game/level/level.h"
@@ -38,7 +40,10 @@ using Game::Objects::Pickups;
  * "Tenth pass". Since #915 all six are static members of Pickups
  * (Pickups::SpawnCrystal, ..., engine/include/game/objects/pickups.hpp). */
 
-/* The `tag`/`type` locals are not just naming: the ROM loads both
+/* Archipelago: ApDressPickup gives each its bank, animation and palette,
+ * those of the item its location holds.
+ *
+ * The `tag`/`type` locals are not just naming: the ROM loads both
  * constants into callee-saved registers before the Sprite::Create call and
  * stores them from there afterwards, which is how this compiler treats a
  * variable set before the call (a literal would be loaded at the store). */
@@ -50,13 +55,8 @@ void Pickups::SpawnCrystal(u32 id, u16 x, u16 y, u16 param)
         u8 type = EVENT_CRYSTAL;
         Sprite *part = Sprite::Create(id, x, y, param);
 
-        part->bank = gSpriteBankSet->Bank(37);
-        part->tag = bit;
-        part->ResetFrameTimer();
-        part->ResetFrameIndex();
-        part->SetAnimDone(0);
-        part->palette = part->GetAnimPaletteSlot();
         part->kind = type;
+        ApDressPickup(part); // Archipelago: its location's item
         TouchableList()->Add(part);
     }
 }
@@ -66,41 +66,27 @@ void Pickups::SpawnCrateGem(u32 id, u16 x, u16 y, u16 param)
     u8 bit = gLevelState->GetCurrentLevelFlags()->flags & LEVEL_FLAG_CRATE_GEM;
 
     if (bit == 0) {
-        /* `tag`, `type` are needed: inlined, the code is 4 instructions shorter */
-        u8 tag = 1;
+        /* `type` is needed: inlined, the code differs */
         u8 type = EVENT_CRATE_GEM;
         Sprite *part = Sprite::Create(id, x, y, param);
 
-        part->bank = gSpriteBankSet->Bank(32);
-        part->tag = tag;
-        part->ResetFrameTimer();
-        part->ResetFrameIndex();
-        part->SetAnimDone(0);
-        part->palette = part->GetAnimPaletteSlot();
         part->kind = type;
+        ApDressPickup(part); // Archipelago: its location's item
         TouchableList()->Add(part);
 
-        MovingSprite *p = EntitySpawner::Get()->SpawnEffectPart(0x2B, 2, x, y, bit);
-        p->mirrorBits.gfxMode = OAM_OBJ_MODE_SEMI_TRANSPARENT;
-        p->f.b.visible = 0;
+        ApSpawnPickupSparkle(part, 0);
     }
 }
 
 void Pickups::SpawnGemPathGem(u32 id, u16 x, u16 y, u16 param)
 {
     if ((gLevelState->GetCurrentLevelFlags()->flags & LEVEL_FLAG_GEM_PATH_GEM) == 0) {
-        /* `tag`, `type` are needed: inlined, the code is 4 instructions shorter */
-        u8 tag = 1;
+        /* `type` is needed: inlined, the code differs */
         u8 type = EVENT_GEM_PATH_GEM;
         Sprite *part = Sprite::Create(id, x, y, param);
 
-        part->bank = gSpriteBankSet->Bank(32);
-        part->tag = tag;
-        part->ResetFrameTimer();
-        part->ResetFrameIndex();
-        part->SetAnimDone(0);
-        part->palette = part->GetAnimPaletteSlot();
         part->kind = type;
+        ApDressPickup(part); // Archipelago: its location's item
         TouchableList()->Add(part);
     }
 }
@@ -109,18 +95,12 @@ void Pickups::SpawnRedGem(u32 id, u16 x, u16 y, u16 param)
 {
     if (gLevelState->GetBossIndex() != BOSS_NEO_CORTEX) {
         if ((gLevelState->progress.flags & PROGRESS_FLAG_RED_GEM) == 0) {
-            /* `tag`, `type` are needed: inlined, the code is 5 instructions shorter */
-            u8 tag = 3;
+            /* `type` is needed: inlined, the code differs */
             u8 type = EVENT_RED_GEM;
             Sprite *part = Sprite::Create(id, x, y, param);
 
-            part->bank = gSpriteBankSet->Bank(32);
-            part->tag = tag;
-            part->ResetFrameTimer();
-            part->ResetFrameIndex();
-            part->SetAnimDone(0);
-            part->palette = part->GetAnimPaletteSlot();
             part->kind = type;
+            ApDressPickup(part); // Archipelago: its location's item
             TouchableList()->Add(part);
         }
     } else {
@@ -132,18 +112,12 @@ void Pickups::SpawnGreenGem(u32 id, u16 x, u16 y, u16 param)
 {
     if (gLevelState->GetBossIndex() != BOSS_NEO_CORTEX) {
         if ((gLevelState->progress.flags & PROGRESS_FLAG_GREEN_GEM) == 0) {
-            /* `tag`, `type` are needed: inlined, the code is 5 instructions shorter */
-            u8 tag = 2;
+            /* `type` is needed: inlined, the code differs */
             u8 type = EVENT_GREEN_GEM;
             Sprite *part = Sprite::Create(id, x, y, param);
 
-            part->bank = gSpriteBankSet->Bank(32);
-            part->tag = tag;
-            part->ResetFrameTimer();
-            part->ResetFrameIndex();
-            part->SetAnimDone(0);
-            part->palette = part->GetAnimPaletteSlot();
             part->kind = type;
+            ApDressPickup(part); // Archipelago: its location's item
             TouchableList()->Add(part);
         }
     } else {
@@ -161,13 +135,8 @@ void Pickups::SpawnYellowGem(u32 id, u16 x, u16 y, u16 param)
             u8 type = EVENT_YELLOW_GEM;
             Sprite *part = Sprite::Create(id, x, y, param);
 
-            part->bank = gSpriteBankSet->Bank(32);
-            part->tag = bit;
-            part->ResetFrameTimer();
-            part->ResetFrameIndex();
-            part->SetAnimDone(0);
-            part->palette = part->GetAnimPaletteSlot();
             part->kind = type;
+            ApDressPickup(part); // Archipelago: its location's item
             TouchableList()->Add(part);
         }
     } else {

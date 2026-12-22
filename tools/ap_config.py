@@ -1,27 +1,31 @@
 #!/usr/bin/env python3
 """Reads or rewrites the Archipelago configuration table (gApConfig,
 engine/include/game/archipelago/ap_state.h, docs/archipelago.md) of a
-built ROM: the solo/Archipelago bit, the boss thresholds, the level order
-and the solo rewards.
+built ROM: the solo/Archipelago bit, the boss thresholds, the level order,
+the solo rewards and the items shown in Archipelago mode.
 
     tools/ap_config.py show ROM.gba
     tools/ap_config.py patch ROM.gba OUT.gba [--solo | --ap] [--bosses 5,10,15,20]
-                       [--order 0,1,...,19] [--reward ID=ITEM ...] [--json CONFIG.json]
+                       [--order 0,1,...,19] [--reward ID=ITEM ...] [--display ID=ITEM ...]
+                       [--hide-items | --no-hide-items] [--json CONFIG.json]
 
-A CONFIG.json is {"solo": bool, "boss_crystals": [4], "level_order": [20],
-"rewards": {"location id": item id}} (any subset), the editor's format
-(tools/ApEditor). The table is found by its magic, "CXSAPCFG".
+A CONFIG.json is {"solo": bool, "hide_items": bool, "boss_crystals": [4],
+"level_order": [20], "rewards": {"location id": item id}, "display": {"location
+id": item id, 14 for another player's}} (any subset), the editor's format
+(tools/ApEditor). A "rewards" or "display" in it is the whole table: an id it
+leaves out gets item 0, nothing. The table is found by its magic, "CXSAPCFG".
 """
 import argparse
 import json
 import sys
 
 MAGIC = b"CXSAPCFG"
-VERSION = 1
-SIZE = 0x12C
-FLAGS, BOSSES, ORDER, REWARDS = 0x09, 0x0C, 0x10, 0x24
+VERSION = 2
+SIZE = 0x234
+FLAGS, BOSSES, ORDER, REWARDS, DISPLAY = 0x09, 0x0C, 0x10, 0x24, 0x12C
 WORLDS, NUMBERED, REWARD_SLOTS, ITEM_COUNT = 4, 20, 264, 14
-SOLO = 1
+ITEM_OTHER = 14  # only in the display table: another player's item
+SOLO, HIDE_ITEMS = 1, 2
 
 
 def find(rom):
@@ -36,9 +40,11 @@ def find(rom):
 def read(rom):
     at = find(rom)
     t = rom[at:at + SIZE]
-    return at, {"solo": bool(t[FLAGS] & SOLO), "boss_crystals": list(t[BOSSES:BOSSES + WORLDS]),
+    return at, {"solo": bool(t[FLAGS] & SOLO), "hide_items": bool(t[FLAGS] & HIDE_ITEMS),
+                "boss_crystals": list(t[BOSSES:BOSSES + WORLDS]),
                 "level_order": list(t[ORDER:ORDER + NUMBERED]),
-                "rewards": {str(i): v for i, v in enumerate(t[REWARDS:REWARDS + REWARD_SLOTS]) if v}}
+                "rewards": {str(i): v for i, v in enumerate(t[REWARDS:REWARDS + REWARD_SLOTS]) if v},
+                "display": {str(i): v for i, v in enumerate(t[DISPLAY:DISPLAY + REWARD_SLOTS]) if v}}
 
 
 def apply(rom, cfg):
@@ -46,6 +52,8 @@ def apply(rom, cfg):
     at = find(rom)
     if "solo" in cfg:
         rom[at + FLAGS] = (rom[at + FLAGS] & ~SOLO) | (SOLO if cfg["solo"] else 0)
+    if "hide_items" in cfg:
+        rom[at + FLAGS] = (rom[at + FLAGS] & ~HIDE_ITEMS) | (HIDE_ITEMS if cfg["hide_items"] else 0)
     if "boss_crystals" in cfg:
         b = cfg["boss_crystals"]
         assert len(b) == WORLDS and all(0 <= v <= 255 for v in b), "boss_crystals: 4 values 0-255"
@@ -59,6 +67,11 @@ def apply(rom, cfg):
             k, v = int(k), int(v)
             assert 0 <= k < REWARD_SLOTS and 0 <= v < ITEM_COUNT, "reward %d=%d" % (k, v)
             rom[at + REWARDS + k] = v
+    if "display" in cfg:
+        for k, v in cfg["display"].items():
+            k, v = int(k), int(v)
+            assert 0 <= k < REWARD_SLOTS and 0 <= v <= ITEM_OTHER, "display %d=%d" % (k, v)
+            rom[at + DISPLAY + k] = v
 
 
 def main():
@@ -75,6 +88,9 @@ def main():
     p.add_argument("--bosses")
     p.add_argument("--order")
     p.add_argument("--reward", action="append", default=[], metavar="ID=ITEM")
+    p.add_argument("--display", action="append", default=[], metavar="ID=ITEM")
+    p.add_argument("--hide-items", dest="hide_items", action="store_const", const=True)
+    p.add_argument("--no-hide-items", dest="hide_items", action="store_const", const=False)
     p.add_argument("--json")
     args = ap.parse_args()
     rom = bytearray(open(args.rom, "rb").read())
@@ -84,6 +100,9 @@ def main():
         print(json.dumps(cfg, indent=1))
         return
     cfg = json.load(open(args.json)) if args.json else {}
+    for table in ("rewards", "display"):  # an id the file leaves out is "nothing" (0)
+        if table in cfg:
+            cfg[table] = dict({str(i): 0 for i in range(REWARD_SLOTS)}, **cfg[table])
     if args.solo or args.ap:
         cfg["solo"] = args.solo
     if args.bosses:
@@ -93,6 +112,11 @@ def main():
     for r in args.reward:
         k, v = r.split("=")
         cfg.setdefault("rewards", {})[k] = v
+    for r in args.display:
+        k, v = r.split("=")
+        cfg.setdefault("display", {})[k] = v
+    if args.hide_items is not None:
+        cfg["hide_items"] = args.hide_items
     apply(rom, cfg)
     open(args.out, "wb").write(rom)
     print("%s: %s" % (args.out, json.dumps(read(rom)[1])))

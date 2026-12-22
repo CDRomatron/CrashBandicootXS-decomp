@@ -4,6 +4,8 @@
 #include "engine/sys/key_input.hpp"
 #include "engine/sys/frame_limiter.hpp"
 
+#include "game/archipelago/ap_display.hpp"
+
 extern "C" {
 #include "engine/sys/system.h"
 #include "engine/text/text.h"
@@ -32,9 +34,10 @@ static inline void IconReserve(Font **m)
  * and both fonts, builds the dialog with the two texts, runs it (fade in,
  * wait for START, fade out) and deletes it. Once a NAKED transcription;
  * see docs/matching/archive/issue-4-6-8-naked-retry.md. */
-void PowerDialog::Show(s32 title, s32 desc, s32 type)
+void PowerDialog::Show(s32 location)
 {
     PowerDialog *dialog;
+    s32 item = ApDisplayItem(location); // Archipelago: the item the boss gave
 
     mem_free_bytes(0xC0000000);
     FrameLimiter::WaitForVBlank();
@@ -55,7 +58,7 @@ void PowerDialog::Show(s32 title, s32 desc, s32 type)
     gLargeFont->SetTileBase(v);
     IconReserve(&gLargeFont);
     gObjVramCursor->Mark();
-    dialog = new PowerDialog(GetUiText(title), GetUiText(desc), type);
+    dialog = new PowerDialog(ApItemTitle(item), ApItemText(item), item);
     dialog->Loop();
     delete dialog;
     gPaletteCache->FreeUnlockedSlots();
@@ -64,10 +67,10 @@ void PowerDialog::Show(s32 title, s32 desc, s32 type)
 
 /* The constructor: alpha blending at full fade (BLDY 16, so Loop fades
  * it in), BG0 and the OBJs on, the two texts, the sky background, and the
- * power's icon (animation `type` of sprite bank 0x1C8) at the screen's
+ * power's icon (`item`'s art, ap_display.cpp) at the screen's
  * centre,
  * then BG0's registers and the intro song. */
-PowerDialog::PowerDialog(const u8 *titleText, const u8 *descText, s32 type) : bg(0, 0x1f, 0, 3)
+PowerDialog::PowerDialog(const u8 *titleText, const u8 *descText, s32 item) : bg(0, 0x1f, 0, 3)
 {
     blend.raw = 0;
     blend.bits.effect = 3;
@@ -93,13 +96,13 @@ PowerDialog::PowerDialog(const u8 *titleText, const u8 *descText, s32 type) : bg
     UiSprite *s = new UiSprite;
 
     icon = s;
-    SetIconBank(s, 38);
-    s->tag = type;
-    s->ResetFrameTimer();
-    s->ResetFrameIndex();
-    s->SetAnimDone(0);
+    ApSetItemArt(s, item);
     icon->x = INT_TO_Q8(DISPLAY_CENTER_X);
+    /* Archipelago: a crystal or a relic is tall, and would touch the title */
     icon->y = INT_TO_Q8(DISPLAY_CENTER_Y);
+    if (item == AP_ITEM_CRYSTAL ||
+        (item >= AP_ITEM_SAPPHIRE_RELIC && item <= AP_ITEM_PLATINUM_RELIC))
+        icon->y += INT_TO_Q8(3);
     icon->palette = icon->GetAnimPaletteSlot();
     REG_BG0CNT = bg.GetControl();
     *(vu32 *)REG_ADDR_BG0HOFS = 0;

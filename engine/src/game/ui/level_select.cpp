@@ -4,6 +4,8 @@
 #include "engine/sys/key_input.hpp"
 #include "engine/sys/frame_limiter.hpp"
 
+#include "game/archipelago/ap_display.hpp"
+
 extern "C" {
 #include <agb_syscall.h>
 #include <libgcc.h>
@@ -205,6 +207,12 @@ LevelSelect::LevelSelect(s32 level)
     SetBankNow(sprites[7], gSpriteBankSet->Bank(33));
     SetEntityPixelPos(sprites[7], gLevelSelectTimePos.x, gLevelSelectTimePos.y);
     s = new UiSprite;
+    platinumIcon = s; // Archipelago
+    s->SetPriority(1);
+    s->affine = v;
+    SetBankNow(platinumIcon, gSpriteBankSet->Bank(33));
+    platinumIconY = 0;
+    s = new UiSprite;
     sprites[8] = s;
     s->SetPriority(1);
     SetBankNow(sprites[8], gSpriteBankSet->Bank(52));
@@ -236,6 +244,7 @@ LevelSelect::~LevelSelect()
 {
     s32 i;
 
+    delete platinumIcon;
     delete sprites[9];
     delete sprites[8];
     for (i = 0; i < 8; i++)
@@ -314,7 +323,7 @@ void LevelSelect::UpdatePageArrows()
     }
 }
 
-/* Draws the record panel sprites 0-4 at their per-row offsets and, if the
+/* Draws the record panel sprites 0-6 and the platinum relic's at their per-row offsets and, if the
  * level is cleared, its time readout (DrawTime). */
 void LevelSelect::DrawRecord()
 {
@@ -324,6 +333,10 @@ void LevelSelect::DrawRecord()
     sprites[3]->DrawWithOffset(-panelSlideX, flag1IconY);
     if (rank != 5)
         sprites[4]->DrawWithOffset(-panelSlideX, gemIconY);
+    /* Archipelago: the three relics, always */
+    sprites[5]->DrawWithOffset(-panelSlideX, trialIconY);
+    sprites[6]->DrawWithOffset(-panelSlideX, trialIcon2Y);
+    platinumIcon->DrawWithOffset(-panelSlideX, platinumIconY);
 
     struct level_save_h *sv = &save->levels[levelId].h;
 
@@ -339,8 +352,6 @@ void LevelSelect::DrawTime(u32 time)
     /* `info` is needed: inlined, the code is 2 instructions longer */
     const struct level_info *info;
 
-    sprites[5]->DrawWithOffset(-panelSlideX, trialIconY);
-    sprites[6]->DrawWithOffset(-panelSlideX, trialIcon2Y);
     info = &gLevelTable[levelId];
     if (time != 0 && time <= info->times[2]) {
         gLargeFont->SetPos(panelSlideX + gLevelSelectTimePos.x + 10, gLevelSelectTimePos.y - 8);
@@ -401,6 +412,52 @@ void LevelSelect::Draw()
 
     for (i = 5; i >= 0; i--)
         (*p++)->AdvanceAnim();
+    platinumIcon->AdvanceAnim();
+}
+
+/* Archipelago: one icon of the record panel, its location's item at column
+ * `x`, in the lower row (y offset 0x1C) once checked. */
+static void SetRecordIcon(UiSprite *icon, screen_dy_t *iconY, s32 location, s32 x, s32 checked)
+{
+    s32 item = ApLevelSelectItem(location, checked);
+
+    ApSetItemArt(icon, item);
+    if (item == AP_ITEM_OTHER)
+        icon->StartAnim(1); // the art for half size
+    SetEntityPixelPos(icon, x, gLevelSelectCrystalPos.y);
+    *iconY = checked ? 0x1C : 0;
+}
+
+/* Archipelago: the panel's icons, left to right: the crystal's location,
+ * the crate gem's, the level's third gem's if it has one, then the three
+ * relics'. The columns close up a little for the sixth. */
+void LevelSelect::SetRecordIcons(struct level_save_h *sv)
+{
+    /* the coloured gems' PROGRESS_BIT_* by `rank`, 1-4 */
+    static const u8 gemBits[5] = { 0, PROGRESS_BIT_RED_GEM, PROGRESS_BIT_GREEN_GEM,
+                                   PROGRESS_BIT_BLUE_GEM, PROGRESS_BIT_YELLOW_GEM };
+    const struct level_info *info = &gLevelTable[levelId];
+    s32 location = AP_LOCATION_ID(levelId, 0);
+    s32 x = gLevelSelectCrystalPos.x - 5;
+    s32 step = rank != 5 ? 11 : 12;
+    u32 time = sv->time;
+
+    SetRecordIcon(sprites[2], &clearedIconY, location, x, sv->cleared);
+    x += step;
+    SetRecordIcon(sprites[3], &flag1IconY, location + 1, x, sv->flag1);
+    x += step;
+    if (rank != 5) {
+        s32 gem = rank == 0 ? location + 2 : AP_LOCATION_COLOR_GEM + gemBits[rank];
+
+        SetRecordIcon(sprites[4], &gemIconY, gem, x, gemIconY != 0);
+        x += step;
+    }
+    SetRecordIcon(sprites[5], &trialIconY, location + 3, x, time != 0 && time <= info->times[0]);
+    x += step;
+    SetRecordIcon(sprites[6], &trialIcon2Y, location + 4, x, time != 0 && time <= info->times[1]);
+    x += step;
+    SetRecordIcon(platinumIcon, &platinumIconY, location + 5, x,
+                  time != 0 && time <= info->times[2]);
 }
 
 /* Loads the selected level's record into the panel: its `rank` (first of
@@ -455,45 +512,23 @@ void LevelSelect::LoadRecord()
         if (save->flags & PROGRESS_FLAG_YELLOW_GEM)
             gemIconY = 0x1C;
         break;
-    case 5:
-        break;
-    default:
-        goto set_rank_icon;
     }
-    if (rank != 5) {
-    set_rank_icon:
-        sprites[4]->StartAnim(gLevelSelectRankAnims[rank]);
-        if (flag1IconY == gemIconY) {
-            flag1IconY -= 6;
-            gemIconY += 6;
-        }
-    }
+    SetRecordIcons(sv);
     if (sv->cleared) {
         const struct level_info *entry = &gLevelTable[levelId];
         const struct level_info *info = entry;
 
         FormatCentiseconds(info->times[0], recordText);
         FormatCentiseconds(sv->time, timeText);
-        sprites[5]->StartAnim(0);
-        sprites[6]->StartAnim(0);
         sprites[7]->StartAnim(0);
         if (sv->time != 0) {
             if (sv->time <= info->times[2]) {
-                trialIcon2Y = 0x1C;
-                trialIconY = 0x1C;
-                sprites[5]->StartAnim(1);
-                sprites[6]->StartAnim(1);
+                /* the best relic is won: DrawTime shows the time alone */
             } else if (sv->time <= info->times[1]) {
                 FormatCentiseconds(info->times[2], recordText);
-                trialIconY = 0x1C;
-                sprites[5]->StartAnim(2);
-                sprites[6]->StartAnim(1);
                 sprites[7]->StartAnim(1);
             } else if (sv->time <= entry->times[0]) {
                 FormatCentiseconds(info->times[1], recordText);
-                trialIconY = 0x1C;
-                sprites[5]->StartAnim(0);
-                sprites[6]->StartAnim(2);
                 sprites[7]->StartAnim(2);
             }
         }

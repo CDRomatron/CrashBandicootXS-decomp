@@ -250,9 +250,9 @@ public:
     struct bldy bldy;               // 0x24 - REG_BLDY, faded 16 -> 0 -> 16 by Loop
     union dispcnt dispcnt;          // 0x28 - REG_DISPCNT (gfx.h)
 
-    PowerDialog(const u8 *titleText, const u8 *descText, s32 type); // InitPowerDialog
+    PowerDialog(const u8 *titleText, const u8 *descText, s32 item); // InitPowerDialog
     ~PowerDialog();                                                 // DestroyPowerDialog
-    static void Show(s32 title, s32 desc, s32 type);                // ShowPowerDialog
+    static void Show(s32 location); // the location's item (ap_display.hpp)
     void Draw();                                                    // DrawPowerDialog
     void Animate();                                                 // AnimatePowerDialog
     void CommitFrame();                                             // CommitPowerDialogFrame

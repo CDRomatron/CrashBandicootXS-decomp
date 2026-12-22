@@ -45,8 +45,11 @@
                     <GroupBox Header="Mode" Padding="8">
                         <StackPanel>
                             <RadioButton x:Name="ModeAp" Content="Archipelago – items come from the Archipelago client (RAM writes)" Margin="0,0,0,4" />
-                            <RadioButton x:Name="ModeSolo" Content="Solo – each location gives the item set on the Rewards tab" />
+                            <RadioButton x:Name="ModeSolo" Content="Solo – each location gives the item set on the Items tab" />
                         </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Level select" Padding="8" Margin="0,10,0,0">
+                        <CheckBox x:Name="HideItems" Content="Hide what each location holds until it is collected (shows the original icon)" />
                     </GroupBox>
                     <GroupBox Header="Crystals (received) that show each world's boss" Padding="8" Margin="0,10,0,0">
                         <StackPanel Orientation="Horizontal">
@@ -100,7 +103,7 @@
                 </DockPanel>
             </TabItem>
 
-            <TabItem Header="Rewards (solo)">
+            <TabItem Header="Items">
                 <DockPanel Margin="8">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBlock Text="Filter" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -109,19 +112,31 @@
                         <TextBox x:Name="Seed" Width="90" Margin="0,0,6,0" />
                         <Button Content="Shuffle rewards" Click="ShuffleRewards_Click" />
                         <Button Content="Original rewards" Click="ResetRewards_Click" />
+                        <Button Content="Shown = rewards" Click="CopyToShown_Click" />
+                        <Button Content="Shown = original" Click="ResetShown_Click" />
                         <TextBlock x:Name="RewardStatus" VerticalAlignment="Center" Margin="6,0,0,0" />
                     </StackPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="Gray" TextWrapping="Wrap"
+                               Text="Solo mode gives and shows the Reward column. Archipelago mode shows the Shown as column; the client gives the items." />
                     <DataGrid x:Name="RewardsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
                               CanUserDeleteRows="False" HeadersVisibility="Column" SelectionMode="Single">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Id" Binding="{Binding Id}" IsReadOnly="True" Width="50" />
                             <DataGridTextColumn Header="Location" Binding="{Binding Name}" IsReadOnly="True" Width="2*" />
                             <DataGridTextColumn Header="Original item" Binding="{Binding DefaultName}" IsReadOnly="True" Width="*" />
-                            <DataGridTemplateColumn Header="Reward" Width="*">
+                            <DataGridTemplateColumn Header="Reward (solo)" Width="*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{Binding ItemNames}"
                                                   SelectedIndex="{Binding Item, UpdateSourceTrigger=PropertyChanged}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Shown as (Archipelago)" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding DisplayNames}"
+                                                  SelectedIndex="{Binding Shown, UpdateSourceTrigger=PropertyChanged}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>

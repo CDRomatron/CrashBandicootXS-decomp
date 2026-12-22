@@ -25,8 +25,8 @@ extern "C" {
  */
 
 extern const u8 gSpriteBank00Tiles[];  /* sprite_tiles.cpp, bank 0's tiles */
-extern const u8 gObjPalettes[0xfa0];
-extern const struct sprite_bank gSpriteBanks[56];
+extern const u8 gObjPalettes[0xfc0];
+extern const struct sprite_bank gSpriteBanks[57];
 extern const struct sprite_anim gSpriteBank10Anims[2];
 extern const struct sprite_frame *const gSpriteBank10Frames[20];
 extern const struct sprite_anim gSpriteBank11Anims[2];
@@ -119,6 +119,8 @@ extern const struct sprite_anim gSpriteBank54Anims[10];
 extern const struct sprite_frame *const gSpriteBank54Frames[121];
 extern const struct sprite_anim gSpriteBank55Anims[9];
 extern const struct sprite_frame *const gSpriteBank55Frames[130];
+extern const struct sprite_anim gSpriteBank56Anims[2];
+extern const struct sprite_frame *const gSpriteBank56Frames[2];
 extern const struct sprite_anim gSpriteBank00Anims[48];
 extern const struct sprite_frame *const gSpriteBank00Frames[465];
 extern const struct sprite_anim gSpriteBank01Anims[47];
@@ -153,7 +155,7 @@ extern const struct sprite_bank_table gSpriteBankTable = {
 };
 
 /* Bank N is `**gSpriteBankSet + 12 * N` in the code (a part's +0x20). */
-const struct sprite_bank gSpriteBanks[56] = {
+const struct sprite_bank gSpriteBanks[57] = {
     /* 0 */ { gSpriteBank00Anims, gSpriteBank00Frames, 0, ARRAY_COUNT(gSpriteBank00Anims) },
     /* 1 */ { gSpriteBank01Anims, gSpriteBank01Frames, 0, ARRAY_COUNT(gSpriteBank01Anims) },
     /* 2 */ { gSpriteBank02Anims, gSpriteBank02Frames, 0, ARRAY_COUNT(gSpriteBank02Anims) },
@@ -210,6 +212,7 @@ const struct sprite_bank gSpriteBanks[56] = {
     /* 53 */ { gSpriteBank53Anims, gSpriteBank53Frames, 0, ARRAY_COUNT(gSpriteBank53Anims) },
     /* 54 */ { gSpriteBank54Anims, gSpriteBank54Frames, 0, ARRAY_COUNT(gSpriteBank54Anims) },
     /* 55 */ { gSpriteBank55Anims, gSpriteBank55Frames, 0, ARRAY_COUNT(gSpriteBank55Anims) },
+    /* 56, Archipelago */ { gSpriteBank56Anims, gSpriteBank56Frames, 0, ARRAY_COUNT(gSpriteBank56Anims) },
 };
 
 /* ---------------------------------------------------------------------- */

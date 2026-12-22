@@ -4051,3 +4051,57 @@ const struct sprite_frame_1box gSpriteBank55Frame129 = {
 
 /* The piece arrays, from games/xs/graphics/sprites/bank55_tiny/bank.json. */
 #include "sprites/bank55_pieces.inc"
+
+/* ---------------------------------------------------------------------- */
+/* Bank 56: 2 animations, 2 frames, games/xs/graphics/sprites/bank56_archipelago/.
+ * Not in the original ROM: the icon of another player's item
+ * (AP_ITEM_OTHER, engine/src/game/archipelago/ap_display.cpp). It has its
+ * own palette, 125_archipelago.pal.
+ * Animation 1 is for the level select, which draws at half size and so
+ * skips every other pixel: its art is made of 2x2 blocks. */
+
+extern const u16 gSpriteBank56Anim00Seq[1];
+extern const u16 gSpriteBank56Anim01Seq[1];
+
+extern const struct sprite_anim gSpriteBank56Anims[2] = {
+    /* 0 */ {
+        /* seq */ gSpriteBank56Anim00Seq,
+        /* box */ { { -13, -13, 26, 26 }, { -13, -13, 26, 26 } },
+        /* paletteId */ 125,
+        /* duration */ 5,
+        /* frameCount */ ARRAY_COUNT(gSpriteBank56Anim00Seq),
+        /* flags */ SPRITE_ANIM_LOOP,
+    },
+    /* 1 */ {
+        /* seq */ gSpriteBank56Anim01Seq,
+        /* box */ { { -13, -13, 26, 26 }, { -13, -13, 26, 26 } },
+        /* paletteId */ 125,
+        /* duration */ 5,
+        /* frameCount */ ARRAY_COUNT(gSpriteBank56Anim01Seq),
+        /* flags */ SPRITE_ANIM_LOOP,
+    },
+};
+
+const u16 gSpriteBank56Anim00Seq[1] = {
+    0,
+};
+const u16 gSpriteBank56Anim01Seq[1] = {
+    1,
+};
+
+extern const struct sprite_frame *const gSpriteBank56Frames[2] = {
+    &gSpriteBank56Frame000.frame,
+    &gSpriteBank56Frame001.frame,
+};
+
+const struct sprite_frame_1box gSpriteBank56Frame000 = {
+    SPRITE_FRAME(gSpriteBank56Frame000, SPRITE_TILES_BANK56_FRAME000),
+    { { -13, -13, 26, 26 } },
+};
+const struct sprite_frame_1box gSpriteBank56Frame001 = {
+    SPRITE_FRAME(gSpriteBank56Frame001, SPRITE_TILES_BANK56_FRAME001),
+    { { -13, -13, 26, 26 } },
+};
+
+/* The piece arrays, from games/xs/graphics/sprites/bank56_archipelago/bank.json. */
+#include "sprites/bank56_pieces.inc"

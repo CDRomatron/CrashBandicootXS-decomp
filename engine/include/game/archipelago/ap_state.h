@@ -122,21 +122,27 @@ COMPILE_TIME_ASSERT(ap_state_h, LEVEL_COUNT <= AP_LOCATION_SLOTS);
  *   0x00 magic[8]        "CXSAPCFG"
  *   0x08 version         AP_CONFIG_VERSION
  *   0x09 flags           AP_CONFIG_SOLO: solo mode (see below); clear:
- *                        Archipelago mode
+ *                        Archipelago mode. AP_CONFIG_HIDE_ITEMS: the level
+ *                        select shows a location's original icon until it is
+ *                        checked, instead of the item it holds
  *   0x0A (reserved, 2 bytes)
  *   0x0C bossCrystals[4] the crystals received that show world w's boss
  *   0x10 levelOrder[20]  the level id (0-19) on each numbered slot of the
  *                        level select: slot = world * 5 + entry
  *   0x24 rewards[264]    solo mode: the item (AP_ITEM_*) each location
  *                        gives, by location id (AP_LOCATION_ID)
+ *   0x12C display[264]   Archipelago mode: the item each location is shown
+ *                        as, by location id; AP_ITEM_OTHER for another
+ *                        player's. (Solo mode shows `rewards`.)
  *
  * Archipelago mode: the client writes the received half (gApState.recv).
  * Solo mode: the game writes it itself, from the locations checked and
  * `rewards`, every time the locations change (ApSyncLocations), so the
  * ROM plays alone with its items shuffled.
  */
-#define AP_CONFIG_VERSION 1
+#define AP_CONFIG_VERSION 2
 #define AP_CONFIG_SOLO (1 << 0)
+#define AP_CONFIG_HIDE_ITEMS (1 << 1)
 
 /* A location's id, the index of `rewards`: level * 8 + its AP_LOC_* bit,
  * or AP_LOCATION_COLOR_GEM + a coloured gem's PROGRESS_BIT_*. */
@@ -162,6 +168,10 @@ COMPILE_TIME_ASSERT(ap_state_h, LEVEL_COUNT <= AP_LOCATION_SLOTS);
 #define AP_ITEM_TORNADO_SPIN (AP_ITEM_FLAG_BASE + PROGRESS_BIT_TORNADO_SPIN)
 #define AP_ITEM_DOUBLE_JUMP (AP_ITEM_FLAG_BASE + PROGRESS_BIT_DOUBLE_JUMP)
 #define AP_ITEM_COUNT 14
+/* Only in `display`: an item for another player's world (the Archipelago
+ * icon). A larger value is shown as this too. */
+#define AP_ITEM_OTHER 14
+#define AP_ITEM_DISPLAY_COUNT 15
 
 struct ApConfig {
     char magic[8];                          // 0x00
@@ -171,12 +181,14 @@ struct ApConfig {
     u8 bossCrystals[WORLD_COUNT];           // 0x0C
     u8 levelOrder[LEVEL_NUMBERED_COUNT];    // 0x10
     u8 rewards[AP_REWARD_SLOTS];            // 0x24
+    u8 display[AP_REWARD_SLOTS];            // 0x12C
 };
 
 COMPILE_TIME_ASSERT(ap_state_h, WORLD_COUNT == 4 && LEVEL_NUMBERED_COUNT == 20);
 COMPILE_TIME_ASSERT(ap_state_h, offsetof(struct ApConfig, levelOrder) == 0x10);
 COMPILE_TIME_ASSERT(ap_state_h, offsetof(struct ApConfig, rewards) == 0x24);
-COMPILE_TIME_ASSERT(ap_state_h, sizeof(struct ApConfig) == 0x12C);
+COMPILE_TIME_ASSERT(ap_state_h, offsetof(struct ApConfig, display) == 0x12C);
+COMPILE_TIME_ASSERT(ap_state_h, sizeof(struct ApConfig) == 0x234);
 
 extern const struct ApConfig gApConfig;
 

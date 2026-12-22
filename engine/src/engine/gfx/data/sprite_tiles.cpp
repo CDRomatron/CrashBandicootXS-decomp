@@ -304,12 +304,18 @@ extern const u8 gSpriteBank55Tiles[SPRITE_TILES_BANK55_SIZE] = {
 #include "sprites/bank55_tiles.inc"
 };
 
-/* The 125 16-colour OBJ palettes (32 bytes each), the header's
+/* Bank 56: games/xs/graphics/sprites/bank56_archipelago/ (Archipelago). */
+extern const u8 gSpriteBank56Tiles[SPRITE_TILES_BANK56_SIZE] = {
+#include "sprites/bank56_tiles.inc"
+};
+
+/* The 126 16-colour OBJ palettes (32 bytes each; the ROM's 125 and
+ * 125_archipelago, bank 56's), the header's
  * palettes/paletteCount: InitLevelState and RunPauseMenu hand them to the
  * palette cache (SetPaletteCacheSource), and GetPaletteSlot copies palette
  * `paletteId` into a free OBJ palette slot. The sources are
  * games/xs/graphics/sprites/palettes/NNN_<owner>.pal (JASC, NNN = paletteId), built with
  * tools/jasc_pal.py and concatenated in index order (graphics.mk). */
-extern const u8 gObjPalettes[0xfa0] = {
+extern const u8 gObjPalettes[0xfc0] = {
 #include "sprites/obj_palettes.bin.inc"
 };

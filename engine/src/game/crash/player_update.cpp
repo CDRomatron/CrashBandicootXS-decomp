@@ -5,6 +5,8 @@
 #include "engine/audio/audio.hpp"
 #include "game/level/level_state.hpp"
 
+#include "game/archipelago/ap_display.hpp"
+
 extern "C" {
 #include "engine/util/util.h"
 #include "engine/sys/system.h"
@@ -95,7 +97,7 @@ void Player::HandleEvent(s32 from, s32 event, s32 arg)
     switch (event) {
     case EVENT_CRYSTAL:
         gLevelState->GetCurrentLevelFlags()->flags |= LEVEL_FLAG_CRYSTAL;
-        gAudioContext->PlaySfx(SFX_CRYSTAL, 0x100);
+        ApPlayPickupSfx(event);
         break;
     case EVENT_ROOM_EXIT:
         LevelProgress::RequestRoomExit();
@@ -122,27 +124,27 @@ void Player::HandleEvent(s32 from, s32 event, s32 arg)
         gLevelState->StartTimeTrial();
         break;
     case EVENT_CRATE_GEM:
-        gAudioContext->PlaySfx(SFX_GEM, 0x100);
+        ApPlayPickupSfx(event);
         gLevelState->GetCurrentLevelFlags()->flags |= LEVEL_FLAG_CRATE_GEM;
         break;
     case EVENT_GEM_PATH_GEM:
-        gAudioContext->PlaySfx(SFX_GEM, 0x100);
+        ApPlayPickupSfx(event);
         gLevelState->GetCurrentLevelFlags()->flags |= LEVEL_FLAG_GEM_PATH_GEM;
         break;
     case EVENT_YELLOW_GEM:
-        gAudioContext->PlaySfx(SFX_GEM, 0x100);
+        ApPlayPickupSfx(event);
         gLevelState->progress.flags |= PROGRESS_FLAG_YELLOW_GEM;
         break;
     case EVENT_GREEN_GEM:
-        gAudioContext->PlaySfx(SFX_GEM, 0x100);
+        ApPlayPickupSfx(event);
         gLevelState->progress.flags |= PROGRESS_FLAG_GREEN_GEM;
         break;
     case EVENT_RED_GEM:
-        gAudioContext->PlaySfx(SFX_GEM, 0x100);
+        ApPlayPickupSfx(event);
         gLevelState->progress.flags |= PROGRESS_FLAG_RED_GEM;
         break;
     case EVENT_BLUE_GEM:
-        gAudioContext->PlaySfx(SFX_GEM, 0x100);
+        ApPlayPickupSfx(event);
         gLevelState->progress.flags |= PROGRESS_FLAG_BLUE_GEM;
         break;
     case EVENT_POWER_DOUBLE_JUMP:

@@ -16,22 +16,23 @@ The ROM to patch is the one this branch builds (`make` writes
 `crashbandicootxs.gba`, 8 MiB). It is **not** the retail ROM: the
 archipelago code and tables exist only in this build.
 
-Build these values come from (2026-12-15, branch `archipelago`, commit
-`dafa1ae0`):
+Build these values come from (2026-12-22, branch `archipelago`, table
+version 2):
 
 | | |
 |---|---|
 | file size | 8 388 608 bytes (0x800000) |
-| SHA-1 | `790f74ac95b19341fcb5ca3d964416498b042ca1` |
-| `gApConfig` ROM offset | `0x7E5934` (bus `0x087E5934`) |
+| SHA-1 | `3488799ff4a4361cacbb2d7dfd0a3bc600638490` |
+| `gApConfig` ROM offset | `0x7E6158` (bus `0x087E6158`) |
 
 **The config table's offset moves whenever the game code changes.** Do
 not hard-code it. Find it instead:
 
 1. Search the ROM for the 8 bytes `43 58 53 41 50 43 46 47` (ASCII
    `CXSAPCFG`). There is exactly one match: that offset is the table.
-2. Check that the byte at table + 0x08 is `01` (the table version). Refuse
-   any other version.
+2. Check that the byte at table + 0x08 is `02` (the table version). Refuse
+   any other version. (Version 1, from before the display table, was 0x12C
+   bytes and had no `display` field.)
 
 `tools/ap_config.py` and `tools/ApEditor` both locate the table this way.
 
@@ -45,8 +46,8 @@ is refused.
 
 | | input (retail, Europe) | output (this build) |
 |---|---|---|
-| SHA-1 | `bdd061e1b5187c0528928ec0ddb6886b1de16970` | `790f74ac95b19341fcb5ca3d964416498b042ca1` |
-| CRC32 | `CCFD654F` | `6E94CA29` |
+| SHA-1 | `bdd061e1b5187c0528928ec0ddb6886b1de16970` | `3488799ff4a4361cacbb2d7dfd0a3bc600638490` |
+| CRC32 | `CCFD654F` | `547EE989` |
 | size | 8 388 608 | 8 388 608 |
 
 ```
@@ -70,7 +71,7 @@ python3 tools/make_bps.py create ../xs_orig/crashbandicootxs.gba crashbandicootx
 ```
 
 `create` applies its patch again to check it before writing. The patch
-is about 117 KiB: the new code shifts most of the ROM, and BPS stores
+is about 137 KiB: the new code shifts most of the ROM, and BPS stores
 moved data as copies from the original.
 The map file (`crashbandicootxs.map`, symbol `gApConfig`) gives the same
 address. Writing the table does not change the cartridge header, so no
@@ -78,23 +79,26 @@ header checksum needs fixing.
 
 ## 2. ROM: the configuration table (`gApConfig`)
 
-Size 0x12C bytes. Offsets are from the start of the table (`T`).
+Size 0x234 bytes. Offsets are from the start of the table (`T`).
 
 | offset | size | field | values |
 |---:|---:|---|---|
 | 0x00 | 8 | magic | `CXSAPCFG`; never change it |
-| 0x08 | 1 | version | `0x01`; never change it |
-| 0x09 | 1 | flags | bit 0: `1` = **solo**, `0` = **Archipelago** (default). Bits 1-7: keep `0`. |
+| 0x08 | 1 | version | `0x02`; never change it |
+| 0x09 | 1 | flags | bit 0: `1` = **solo**, `0` = **Archipelago** (default). Bit 1: `1` = the level select **hides** what a location holds until it is checked (it shows the original icon), `0` = always shown (default). Bits 2-7: keep `0`. |
 | 0x0A | 2 | reserved | keep `00 00` |
 | 0x0C | 4 | bossCrystals[4] | the **received** crystals needed to show each world's boss on the level select: worlds 1-4. Default `05 0A 0F 14` (5, 10, 15, 20). |
 | 0x10 | 20 | levelOrder[20] | the level id (0-19) shown on each level-select slot. Slot = (world - 1) × 5 + (entry - 1), so world 1 is bytes 0x10-0x14, world 2 is 0x15-0x19, and so on. Must be a permutation of 0-19. Default `00 01 02 … 13` (0-19). |
 | 0x24 | 264 | rewards[264] | **solo mode only**: the item id each location gives; index = location id (section 4). Ignored in Archipelago mode. |
+| 0x12C | 264 | display[264] | **Archipelago mode only**: the item id each location is *shown as*; index = location id. It only changes what the player sees. Ids as for `rewards`, plus `14` = another player's item. Ignored in solo mode, which shows `rewards`. |
 
-So the byte to write for location id `L` is `T + 0x24 + L`.
+So for location id `L`, the reward byte is `T + 0x24 + L` and the display
+byte is `T + 0x12C + L`.
 
 ### What a standalone (solo) randomizer writes
 
-1. `T + 0x09`: set bit 0 (write `0x01`).
+1. `T + 0x09`: set bit 0 (write `0x01`, or `0x03` to also hide the items
+   on the level select).
 2. `T + 0x24 + L` for each location `L` in section 4: the item id it
    should give (section 5). Bytes that aren't listed locations are never
    read, so their values don't matter. (The unmodified table holds Clear
@@ -107,12 +111,35 @@ So the byte to write for location id `L` is `T + 0x24 + L`.
 The game does the rest: when a level is won or a save is loaded, it
 recomputes what the player has from every location checked so far and
 the reward table, and writes it to the received block (section 3). An
-item is never given twice.
+item is never given twice. The same table decides what each location looks
+like, so nothing else is needed for the art.
 
 ### What an Archipelago patch writes
 
-Leave `T + 0x09` at `0x00`. Optionally write the level order and the
-boss thresholds, as above. `rewards` is not used.
+1. `T + 0x09`: leave it at `0x00`, or write `0x02` to hide the items on the
+   level select.
+2. `T + 0x12C + L` for each location `L` in section 4: the item it holds,
+   as an id from section 5 if it is one of this player's own items, or
+   `14` if it belongs to another player. If this is skipped, every
+   location looks as in the original game.
+3. Optional: the level order and the boss thresholds, as above.
+
+`rewards` is not used.
+
+### Where the player sees the item
+
+| location | shown as its item |
+|---|---|
+| crystal, crate gem, gem-path gem, coloured gem | the pickup in the level (with a matching sparkle and sound), and its icon on the level select |
+| relics | an icon on the level select only: there is no relic object in the levels |
+| bosses | the tile the boss drops (Dingodile, Tiny, Neo Cortex) and the screen after the fight |
+
+The vehicle levels (Rocket Racket, Blimp Bonanza, No-fly Zone) give their
+crystal on winning, without a pickup, so it shows only on the level
+select. On the level select the upper row holds what is still to be
+checked and the lower row what has been. An item of `0` (nothing) shows as
+a wumpa fruit. The game's text for these items is English in every
+language, except the four powers'.
 
 ### Rules for the level order
 
@@ -173,7 +200,8 @@ reserved.
 | `recv.items` bits 4-7 | whether Crash can use each power; the pause menu's power page |
 
 What stays **local** (not affected by the client): whether a crystal or
-gem still appears in a level, the level-select icons, and which world
+gem still appears in a level, which level-select icons are in the
+"checked" row, and which world
 pages are open (world N+1 opens when world N's boss has been beaten in
 this game).
 
@@ -219,7 +247,8 @@ covers both cases.
 
 Location id = `level × 8 + bit` for the bits of `locations[level]`, and
 `256 + bit` for a coloured gem (the bit of `localFlags`). The ROM byte is
-`T + 0x24 + id`. The **default** column is what the unmodified table
+`T + 0x24 + id` in `rewards` (the column below) and `T + 0x12C + id` in
+`display`. The **default** column is what the unmodified table
 gives (the original game's reward). These are the 112 locations that
 exist. Any other id in 0-263 is never checked. Bit 6 of a numbered level
 (level won) is also set in RAM, but it isn't one of the 112 locations.
@@ -339,7 +368,7 @@ exist. Any other id in 0-263 is never checked. Bit 6 of a numbered level
 |258|0x126|Sunken City - Green Gem|localFlags bit 2|Green Gem|
 |259|0x127|Ruined - Blue Gem|localFlags bit 3|Blue Gem|
 
-## 5. Item ids (the `rewards` byte values)
+## 5. Item ids (the `rewards` and `display` byte values)
 
 | id | item | | id | item |
 |---:|---|---|---:|---|
@@ -351,7 +380,8 @@ exist. Any other id in 0-263 is never checked. Bit 6 of a numbered level
 | 5 | Platinum Relic | | 12 | Tornado Spin |
 | 6 | Red Gem | | 13 | Double Jump |
 
-Values 14-255 are ignored (they give nothing). A coloured gem or power
+Values 14-255 are ignored (they give nothing) in `rewards`. In `display`, `14` is another player's
+item, shown as the Archipelago icon, and 15-255 are shown the same way. A coloured gem or power
 item `i` sets `recv.items` bit `i − 6`.
 
 Pool sizes over the 112 locations in the unmodified table: 20 Crystal, 24 Clear Gem, 20 of each
@@ -417,7 +447,9 @@ These come from the game's code, not from a logic audit:
 
 - `tools/ap_config.py show ROM` prints the table. `tools/ap_config.py
   patch ROM OUT [--solo|--ap] [--order a,b,…] [--bosses a,b,c,d]
-  [--reward ID=ITEM …] [--json FILE]` writes it.
+  [--reward ID=ITEM …] [--display ID=ITEM …] [--hide-items|--no-hide-items]
+  [--json FILE]` writes it. In a JSON file, `rewards` and `display` are
+  whole tables: an id left out is `0`, nothing.
 - `tools/ap_locations.py [OUT]` writes `ap_locations.json`: the levels and
   the 112 locations, with ids, names and default items, as data.
 - `tools/ApEditor`: a WPF editor for the same table, which writes test
@@ -429,7 +461,14 @@ Checked in mGBA with `tools/ap_boottest.py`:
 
 - The block's magic, version and status are set at boot.
 - A local crystal sets its location bit and gives no received crystal.
-- With 5 crystals received, world 1's boss shows.
+- World 1's boss stays hidden with its five levels cleared locally and 0
+  or 4 crystals received, and shows with 5.
+- Dingodile's location (`locations[20]` bit 6) and local power bit are set
+  after the win, and the power is not received. The test forces the win
+  rather than fighting.
+- The display table: five locations of Jungle Jam holding other items show
+  their art on the level select, and its crystal pickup looks like the
+  item, in the right palette, and still checks the crystal location.
 - Solo mode with a changed reward gives the reward item (location 56 →
   Double Jump set `recv.items` bit 7).
 - The level order. With slots 0 and 7 swapped, a new game's first entry
@@ -439,11 +478,15 @@ Checked in mGBA with `tools/ap_boottest.py`:
   it matches this build in every sampled span, including all of the new
   code and the table.
 
-Not yet checked in an emulator:
+Checked by eye on the PC port (the same game code): the items in several
+levels, among them Final Countdown, whose 16 sprite palettes are all in
+use; all 20 levels' icons on the level select; the hide flag; and
+Dingodile's tile and screen after a fight won by replayed input.
 
-- The boss gate with only local crystals (the test sampled the wrong
-  page).
-- The boss-beaten locations and the powers they unlock (the boss test
-  timed out).
+Not yet checked:
+
+- The tiles Tiny and Neo Cortex drop, and N. Gin's screen after the fight.
+  They use the same code as Dingodile's.
+- The pickup sounds, by ear.
 - The Mega-Mix goal bit.
 - Save and load of `recv`.

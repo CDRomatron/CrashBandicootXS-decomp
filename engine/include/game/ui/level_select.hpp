@@ -400,13 +400,18 @@ public:
     screen_dy_t clearedIconY;              // 0x84 - sprite 2's y offset (0 or 0x1C), see LoadRecord
     screen_dy_t flag1IconY;                // 0x88 - sprite 3's
     screen_dy_t gemIconY;                  // 0x8C - sprite 4's (the `rank` gem icon)
-    screen_dy_t trialIconY;                // 0x90 - sprite 5's (time-trial icons)
-    screen_dy_t trialIcon2Y;               // 0x94 - sprite 6's
+    screen_dy_t trialIconY;                // 0x90 - sprite 5's (the sapphire relic's)
+    screen_dy_t trialIcon2Y;               // 0x94 - sprite 6's (the gold relic's)
     s32 rank;                              // 0x98 - LoadRecord's classification, 5 = none
     Game::Level::GameProgress *save;       // 0x9C - PackSaveData's save block
     union blend blend;                     // 0xA0 - REG_BLDCNT + REG_BLDALPHA
     struct bldy bldy;                      // 0xA4 - REG_BLDY
     union dispcnt dispcnt;                 // 0xA8 - REG_DISPCNT (gfx.h)
+    /* Archipelago: the platinum relic's icon and its y offset (sprites 5
+     * and 6 are the sapphire's and the gold's), after the original's
+     * fields so that those keep their offsets. */
+    Game::Entities::UiSprite *platinumIcon; // 0xAC
+    screen_dy_t platinumIconY;              // 0xB0
 
     LevelSelect(s32 level); // InitLevelSelect
     ~LevelSelect();         // DestroyLevelSelect
@@ -426,6 +431,7 @@ public:
     void DrawTime(u32 time);
     void Draw(); // DrawLevelSelect
     void LoadRecord();
+    void SetRecordIcons(struct level_save_h *sv); // Archipelago
     s32 Loop(); // LevelSelectLoop
     void SettlePage();
     void CursorLeft(); // LevelSelectCursorLeft
@@ -551,7 +557,7 @@ private:
 };
 
 /* 0xAC with the ROM's levels: `items` has LEVEL_SELECT_ENTRIES entries. */
-LAYOUT_ASSERT(level_select_hpp, sizeof(LevelSelect) == 0x94 + 4 * LEVEL_SELECT_ENTRIES);
+LAYOUT_ASSERT(level_select_hpp, sizeof(LevelSelect) == 0x9C + 4 * LEVEL_SELECT_ENTRIES);
 
 } // namespace Ui
 } // namespace Game

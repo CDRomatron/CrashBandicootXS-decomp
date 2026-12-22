@@ -244,5 +244,6 @@ void LevelSelect::ReloadPalette()
     gPaletteCache->ClaimSlot(0xF);
     for (i = 0; i <= 7; i++)
         sprites[i]->palette = sprites[i]->GetAnimPaletteSlot();
+    platinumIcon->palette = platinumIcon->GetAnimPaletteSlot();
     SetEntryBoxes();
 }

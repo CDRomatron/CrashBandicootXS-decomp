@@ -8,6 +8,7 @@ extern "C" {
 #include "engine/util/util.h"
 #include "engine/sys/system.h"
 #include "game/level/level.h"
+#include "game/archipelago/ap_state.h"
 #include "globals.h"
 }
 
@@ -72,24 +73,24 @@ PowerDialog::~PowerDialog()
     delete icon;
 }
 
-/* The four powers' dialogs (game_frame.cpp): each power's name and
- * description text and its icon. */
+/* The four bosses' dialogs (game_frame.cpp), named after the power each
+ * gives in the original game: the item its location holds. */
 void ShowTurboRunDialog(void)
 {
-    PowerDialog::Show(0x3F, 0x43, 1);
+    PowerDialog::Show(AP_LOCATION_ID(LEVEL_NEO_CORTEX, 6));
 }
 
 void ShowTornadoSpinDialog(void)
 {
-    PowerDialog::Show(0x3E, 0x42, 0);
+    PowerDialog::Show(AP_LOCATION_ID(LEVEL_TINY, 6));
 }
 
 void ShowDoubleJumpDialog(void)
 {
-    PowerDialog::Show(0x3D, 0x41, 2);
+    PowerDialog::Show(AP_LOCATION_ID(LEVEL_N_GIN, 6));
 }
 
 void ShowSuperBodySlamDialog(void)
 {
-    PowerDialog::Show(0x3C, 0x40, 3);
+    PowerDialog::Show(AP_LOCATION_ID(LEVEL_DINGODILE, 6));
 }

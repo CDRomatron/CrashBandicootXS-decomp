@@ -16,6 +16,7 @@
   "Tornado Spin",
   "Double Jump"
  ],
+ "other_player_item": 14,
  "levels": [
   {
    "id": 0,

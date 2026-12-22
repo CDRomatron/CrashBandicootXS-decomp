@@ -6,6 +6,8 @@
 #include "game/level/level_state.hpp"
 #include "engine/audio/audio.hpp"
 
+#include "game/archipelago/ap_display.hpp"
+
 extern "C" {
 #include "engine/util/util.h"
 #include "engine/text/text.h"
@@ -33,22 +35,14 @@ using Game::Objects::Wumpa;
  * gem's marker (no sprite) and the UNUSED CreateTouchableSprite stay
  * free. */
 
-/* A sprite of bank `bank` (an index into the sprite bank table),
- * animation `tag`, kind `kind`, in the touchable list. The callers pass
- * `tag` and `kind` in variables: the ROM loads both into callee-saved
- * registers before the Sprite::Create call and stores them from there
- * (a literal 0 is loaded again at the store). */
-static inline Sprite *SpawnTouchable(u32 id, u16 x, u16 y, u16 param, s32 bank, u8 tag, u8 kind)
+/* A sprite of kind `kind`, in the touchable list. The original also took a
+ * bank and an animation: Archipelago shows the item the location holds. */
+static inline Sprite *SpawnTouchable(u32 id, u16 x, u16 y, u16 param, u8 kind)
 {
     Sprite *part = Sprite::Create(id, x, y, param);
 
-    part->bank = gSpriteBankSet->Bank(bank);
-    part->tag = tag;
-    part->ResetFrameTimer();
-    part->ResetFrameIndex();
-    part->SetAnimDone(0);
-    part->palette = part->GetAnimPaletteSlot();
     part->kind = kind;
+    ApDressPickup(part);
     TouchableList()->Add(part);
     return part;
 }
@@ -59,28 +53,22 @@ static inline Sprite *SpawnTouchable(u32 id, u16 x, u16 y, u16 param, s32 bank, 
  * 0x26). */
 void Pickups::SpawnPowerBodySlam(u32 id, u16 x, u16 y, u16 param)
 {
-    u8 tag = 1;
-    u8 kind = EVENT_POWER_BODY_SLAM;
-
-    SpawnTouchable(id, x, y, param, 38, tag, kind);
+    SpawnTouchable(id, x, y, param, EVENT_POWER_BODY_SLAM);
 }
 
 void Pickups::SpawnPowerTornadoSpin(u32 id, u16 x, u16 y, u16 param)
 {
-    /* `tag` is needed: inlined, the instructions differ */
-    u8 tag = 0;
-
-    SpawnTouchable(id, x, y, param, 38, tag, EVENT_POWER_TORNADO_SPIN);
+    SpawnTouchable(id, x, y, param, EVENT_POWER_TORNADO_SPIN);
 }
 
 void Pickups::SpawnPowerDoubleJump(u32 id, u16 x, u16 y, u16 param)
 {
-    SpawnTouchable(id, x, y, param, 38, 2, EVENT_POWER_DOUBLE_JUMP);
+    SpawnTouchable(id, x, y, param, EVENT_POWER_DOUBLE_JUMP);
 }
 
 void Pickups::SpawnPowerTurboRun(u32 id, u16 x, u16 y, u16 param)
 {
-    SpawnTouchable(id, x, y, param, 38, 3, EVENT_POWER_TURBO_RUN);
+    SpawnTouchable(id, x, y, param, EVENT_POWER_TURBO_RUN);
 }
 
 /* The time trial's stopwatch (bank 36, kind 0x1C, always active),
@@ -105,10 +93,7 @@ void Pickups::SpawnBlueGem(u32 id, u16 x, u16 y, u16 param)
 {
     if (gLevelState->progress.flags & PROGRESS_FLAG_BLUE_GEM)
         return;
-    u8 tag = 4;
-    u8 kind = EVENT_BLUE_GEM;
-
-    SpawnTouchable(id, x, y, param, 32, tag, kind);
+    SpawnTouchable(id, x, y, param, EVENT_BLUE_GEM);
 }
 
 /* Entity type 0x0C (the crate gem's marker): where the crate gem appears

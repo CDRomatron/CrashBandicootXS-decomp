@@ -138,7 +138,7 @@ at boot.
 ## The configuration table: solo mode and the level order
 
 `gApConfig` (`ap_state.h`, its defaults in `ap_config.cpp`) is a
-0x12C-byte ROM table that a patcher rewrites in the built ROM. Find it
+0x234-byte ROM table that a patcher rewrites in the built ROM. Find it
 by its magic, `CXSAPCFG` (the only copy in the ROM), or by the map
 file's `gApConfig`. The code reads it from the ROM, so a patched table
 takes effect without rebuilding.
@@ -146,12 +146,13 @@ takes effect without rebuilding.
 | offset | size | name | meaning |
 |---:|---:|---|---|
 | 0x00 | 8 | `magic` | `CXSAPCFG` |
-| 0x08 | 1 | `version` | 1 |
-| 0x09 | 1 | `flags` | bit 0: **solo mode**; clear: Archipelago mode |
+| 0x08 | 1 | `version` | 2 |
+| 0x09 | 1 | `flags` | bit 0: **solo mode**; clear: Archipelago mode. Bit 1: the level select hides an item until its location is checked |
 | 0x0A | 2 | | reserved |
 | 0x0C | 4 | `bossCrystals` | the crystals received that show world w's boss |
 | 0x10 | 20 | `levelOrder` | the level id (0-19) on each level-select slot: slot = world × 5 + entry |
-| 0x24 | 264 | `rewards` | solo mode: the item each location gives |
+| 0x24 | 264 | `rewards` | solo mode: the item each location gives, and is shown as |
+| 0x12C | 264 | `display` | Archipelago mode: the item each location is shown as |
 
 **Archipelago mode** (flags bit 0 clear, the default) is as described
 above: the client writes `recv`.
@@ -185,6 +186,24 @@ locations (20 crystals, 20 crate gems, 4 gem-path gems, 60 relic times,
 4 bosses, 4 coloured gems) with their ids, names and default items,
 from the level data.
 
+**Showing the items** (`ap_display.cpp`): each location looks like the item
+it holds, from `rewards` in solo mode and `display` in Archipelago mode.
+`display` also takes 14, another player's item, drawn as the Archipelago
+icon (sprite bank 56, the only new art).
+
+- The pickups (crystal, crate gem, gem-path gem, coloured gems, and the
+  tile a boss drops) keep their original kind, which decides the location
+  they check, and their original touch area. Only the bank, animation,
+  palette, sparkle and sound change (`ApDressPickup`).
+- The screen after a boss (`PowerDialog::Show`) shows the location's item.
+- The level select shows an icon for each of a level's locations, relics
+  included: in the upper row until it is checked, then in the lower one.
+  `AP_CONFIG_HIDE_ITEMS` shows the original icon until then.
+- The GBA has 16 sprite palettes and a few rooms use them all. The
+  Archipelago icon has its own (`125_archipelago.pal`), as every other item
+  does, and `ReservePalette` takes back the slot of an item palette that no live
+  sprite uses. A pickup that still found none tries again each frame.
+
 **Level order**: the level select puts `levelOrder[slot]` on each slot
 (`LevelSelectEntry::SetLevel`); after a level, the cursor goes back to
 that level's slot (`ApLevelSlot`); a world's boss shows, and the world
@@ -195,8 +214,8 @@ level.
 
 ### Tools
 
-- `tools/ap_config.py show ROM` and `tools/ap_config.py patch ROM OUT [--solo|--ap] [--order ...] [--bosses ...] [--reward ID=ITEM ...] [--json CONFIG]`: read or write the table.
-- `tools/ApEditor` (C# WPF, .NET 8): edits the mode, the boss thresholds, the level order and the solo rewards (with a seeded shuffle that has no logic, so a shuffle may not be beatable), loads and saves the same JSON as `ap_config.py`, writes a test ROM (a copy of the built ROM with only the table changed), and can rebuild the decomp in WSL. Build it with `dotnet build tools/ApEditor -c Release`, then run `tools/ApEditor/bin/Release/net8.0-windows/ApEditor.exe` (it finds the decomp folder from where it runs). The rebuild command defaults to `wsl.exe -d Ubuntu -- bash /home/short/build_wsl.sh`; set `AP_EDITOR_BUILD` to change it.
+- `tools/ap_config.py show ROM` and `tools/ap_config.py patch ROM OUT [--solo|--ap] [--order ...] [--bosses ...] [--reward ID=ITEM ...] [--display ID=ITEM ...] [--hide-items|--no-hide-items] [--json CONFIG]`: read or write the table.
+- `tools/ApEditor` (C# WPF, .NET 8): edits the mode, the boss thresholds, the level order, the solo rewards and the items shown in Archipelago mode (with a seeded shuffle that has no logic, so a shuffle may not be beatable), loads and saves the same JSON as `ap_config.py`, writes a test ROM (a copy of the built ROM with only the table changed), and can rebuild the decomp in WSL. Build it with `dotnet build tools/ApEditor -c Release`, then run `tools/ApEditor/bin/Release/net8.0-windows/ApEditor.exe` (it finds the decomp folder from where it runs). The rebuild command defaults to `wsl.exe -d Ubuntu -- bash /home/short/build_wsl.sh`; set `AP_EDITOR_BUILD` to change it.
 
 ## Building
 
@@ -210,14 +229,19 @@ ROM to this build, made with `tools/make_bps.py` (see
 `docs/ap_integration.md`, "Patching a retail ROM").
 
 `tools/ap_boottest.py` boots the ROM in mGBA (its GDB stub) and checks
-the block, the boss gate, a local crystal, and solo mode with a changed
-level order (`--script block|gate|boss|crystal|solo`).
+the block, the boss gate, a local crystal, solo mode with a changed
+level order, and the items shown on the level select and by a pickup (`--script block|gate|boss|crystal|solo|display`).
 
 ## Files
 
 - `engine/include/game/archipelago/ap_state.h`, `engine/src/game/archipelago/ap_state.cpp`: the block, the solo rewards, the level order.
 - `engine/src/game/archipelago/ap_config.cpp`: the configuration table's defaults.
-- `games/xs/ldscript.txt`: links `ap_state.o` and `ap_config.o` at the end of the ROM section.
+- `engine/include/game/archipelago/ap_display.hpp`, `engine/src/game/archipelago/ap_display.cpp`: the item each location is shown as, and its art, sparkle, sound and text.
+- `games/xs/graphics/sprites/bank56_archipelago/`: the Archipelago icon (animation 1 is laid out for the level select's half size).
+- `engine/src/game/objects/spawn_gems.cpp`, `spawn_pickups.cpp`, `engine/src/game/entities/sprite.cpp`, `engine/src/game/crash/player_update.cpp`: the pickups' art, touch area, sparkle and sound.
+- `engine/src/game/ui/power_dialog.cpp`, `power_dialog_draw.cpp`: the screen after a boss.
+- `engine/src/game/ui/level_select_pages.cpp`: the level select's icons.
+- `games/xs/ldscript.txt`: links `ap_state.o`, `ap_config.o` and `ap_display.o` at the end of the ROM section.
 - `engine/src/game/ui/level_select_entry.cpp`, `level_select.cpp`: the level order.
 - `tools/ap_locations.py`, `tools/ap_config.py`, `tools/ApEditor/`, `tools/ap_boottest.py`, `tools/make_bps.py`: the tools.
 - `engine/src/engine/sys/memory.cpp`: the heap leaves the block out.

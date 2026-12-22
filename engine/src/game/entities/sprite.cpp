@@ -3,6 +3,8 @@
 #include "game/level/spawners.hpp"
 #include "game/crash/player.hpp"
 
+#include "game/archipelago/ap_display.hpp"
+
 extern "C" {
 #include "engine/util/math_util.h"
 #include "engine/util/util.h"
@@ -199,13 +201,6 @@ struct aabb Sprite::GetBodyBox()
     return box;
 }
 
-/* The pickup's collect effect: an effect part (SpawnEffectPart, sprite
- * bank 0x2b) of `kind` at (x, y). */
-static inline Sprite *SpawnPickupEffect(s32 kind, s32 x, s32 y)
-{
-    return EntitySpawner::Get()->SpawnEffectPart(0x2b, kind, x, y, 0);
-}
-
 /* A pickup's contact with the player: unless it was already touched,
  * and while it is in contact, its hitbox against the player's. On a
  * touch it tells the player (the player's HandleEvent with its kind),
@@ -220,10 +215,8 @@ static inline Sprite *SpawnPickupEffect(s32 kind, s32 x, s32 y)
  * 1-5). */
 s32 Sprite::CheckPlayerContact()
 {
-    Sprite *spawned;
-
     if (!IsTouched() && IsContactEnabled()) {
-        struct aabb a = GetAnimHitbox();
+        struct aabb a = ApPickupHitbox(this); // Archipelago: whatever it looks like
 
         /* NULL outside a level: the save menu's icons are Sprites too */
         if (NULL_READ(gPlayer)->f.flags >> ENTITY_BIT_COLLIDES) {
@@ -233,36 +226,7 @@ s32 Sprite::CheckPlayerContact()
                 SetTouched();
                 gPlayer->HandleEvent(0, kind, 0);
                 MarkGone();
-
-                spawned = 0;
-                switch (kind) {
-                case EVENT_CRATE_GEM:
-                case EVENT_GEM_PATH_GEM:
-                    spawned = SpawnPickupEffect(1, Q8_TO_INT(x), Q8_TO_INT(y));
-                    break;
-                case EVENT_BLUE_GEM:
-                    spawned = SpawnPickupEffect(6, Q8_TO_INT(x), Q8_TO_INT(y));
-                    break;
-                case EVENT_RED_GEM:
-                    spawned = SpawnPickupEffect(5, Q8_TO_INT(x), Q8_TO_INT(y));
-                    break;
-                case EVENT_YELLOW_GEM:
-                    spawned = SpawnPickupEffect(0, Q8_TO_INT(x), Q8_TO_INT(y));
-                    break;
-                case EVENT_GREEN_GEM:
-                    spawned = SpawnPickupEffect(3, Q8_TO_INT(x), Q8_TO_INT(y));
-                    break;
-                case EVENT_CRYSTAL:
-                    spawned = SpawnPickupEffect(4, Q8_TO_INT(x), Q8_TO_INT(y));
-                    break;
-                }
-                if (spawned) {
-                    u32 mode =
-                        OAM_OBJ_MODE_SEMI_TRANSPARENT; // materialized before the mask, as in the ROM
-
-                    spawned->mirrorBits.gfxMode = mode;
-                    spawned->f.b.visible = 0;
-                }
+                ApSpawnPickupSparkle(this, 1); // Archipelago: its item's effect
             }
         }
     }

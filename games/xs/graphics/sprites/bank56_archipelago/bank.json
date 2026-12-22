@@ -1,0 +1,6 @@
+{
+  "frames": [
+    {"origin": [16, 16], "pieces": [["32x32", -16, -16]], "layout": 2, "tiles": "own", "palettes": [125]},
+    {"origin": [16, 16], "pieces": [["32x32", -16, -16]], "layout": 2, "tiles": "own", "palettes": [125]}
+  ]
+}

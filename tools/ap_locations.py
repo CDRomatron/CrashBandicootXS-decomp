@@ -77,6 +77,7 @@ def main():
             add(i * 8 + 6, "Boss Beaten", POWER_ITEMS.get(power, 0))
     locations.sort(key=lambda l: l["id"])
     doc = {"generated_by": "tools/ap_locations.py", "items": ITEMS,
+           "other_player_item": 14,  # AP_ITEM_OTHER, only in gApConfig.display
            "levels": levels, "locations": locations,
            "worlds": len(data.get("worlds") or []), "levels_per_world": 5}
     out.write_text(json.dumps(doc, indent=1) + "\n")

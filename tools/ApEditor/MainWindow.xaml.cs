@@ -37,13 +37,15 @@ public sealed class OrderWorld
 
 public sealed class RewardRow : Observable
 {
-    int item;
+    int item, shown;
     public required int Id { get; init; }
     public required string Name { get; init; }
     public required int DefaultItem { get; init; }
     public string DefaultName => Items.Names[DefaultItem];
     public string[] ItemNames => Items.Names;
     public int Item { get => item; set => Set(ref item, value); }
+    public string[] DisplayNames => Items.DisplayNames;
+    public int Shown { get => shown; set => Set(ref shown, value); }
 }
 
 public partial class MainWindow : Window
@@ -150,12 +152,16 @@ public partial class MainWindow : Window
     {
         ModeSolo.IsChecked = c.Solo;
         ModeAp.IsChecked = !c.Solo;
+        HideItems.IsChecked = c.HideItems;
         for (int w = 0; w < ApConfig.Worlds; w++)
             bossBoxes[w].Text = c.BossCrystals[w].ToString();
         for (int i = 0; i < slots.Count; i++)
             slots[i].LevelId = c.LevelOrder[i];
         foreach (var r in rows)
+        {
             r.Item = c.Rewards[r.Id];
+            r.Shown = c.Display[r.Id];
+        }
         UpdateOrderStatus();
         UpdateRewardStatus();
     }
@@ -168,6 +174,7 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("No base ROM loaded.");
         var c = ApConfig.FromRom(baseRom);
         c.Solo = ModeSolo.IsChecked == true;
+        c.HideItems = HideItems.IsChecked == true;
         for (int w = 0; w < ApConfig.Worlds; w++)
         {
             if (!byte.TryParse(bossBoxes[w].Text, out var v))
@@ -177,7 +184,10 @@ public partial class MainWindow : Window
         for (int i = 0; i < slots.Count; i++)
             c.LevelOrder[i] = (byte)slots[i].LevelId;
         foreach (var r in rows)
+        {
             c.Rewards[r.Id] = (byte)r.Item;
+            c.Display[r.Id] = (byte)r.Shown;
+        }
         c.Validate();
         return c;
     }
@@ -217,13 +227,16 @@ public partial class MainWindow : Window
         var f = RewardFilter.Text.Trim();
         RewardsGrid.ItemsSource = f.Length == 0 ? rows
             : rows.Where(r => r.Name.Contains(f, StringComparison.OrdinalIgnoreCase)
-                              || Items.Names[r.Item].Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
+                              || Items.Names[r.Item].Contains(f, StringComparison.OrdinalIgnoreCase)
+                              || Items.DisplayNames[r.Shown].Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     void UpdateRewardStatus()
     {
         int changed = rows.Count(r => r.Item != r.DefaultItem);
-        RewardStatus.Text = changed == 0 ? "Original rewards" : $"{changed} of {rows.Count} changed";
+        int shown = rows.Count(r => r.Shown != r.DefaultItem);
+        RewardStatus.Text = (changed == 0 ? "Original rewards" : $"{changed} of {rows.Count} rewards changed")
+                            + (shown == 0 ? "" : $", {shown} shown items changed");
     }
 
     int SeedValue() => int.TryParse(Seed.Text, out var s) ? s : 0;
@@ -243,6 +256,18 @@ public partial class MainWindow : Window
     {
         foreach (var r in rows)
             r.Item = r.DefaultItem;
+    }
+
+    void CopyToShown_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var r in rows)
+            r.Shown = r.Item;
+    }
+
+    void ResetShown_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var r in rows)
+            r.Shown = r.DefaultItem;
     }
 
     // ---- files ------------------------------------------------------------
