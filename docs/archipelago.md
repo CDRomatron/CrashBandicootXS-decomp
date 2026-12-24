@@ -34,12 +34,12 @@ So, for example, finishing Jungle Jam with its crystal:
 
 `engine/include/game/archipelago/ap_state.h` defines it. It is the top
 0x100 bytes of EWRAM, **0x0203FF00** on the GBA (the heap leaves them
-out, `mem_heap_init`). The defined part is 0x38 bytes:
+out, `mem_heap_init`). The defined part is 0x40 bytes:
 
 | offset | size | name | written by | meaning |
 |---:|---:|---|---|---|
 | 0x00 | 8 | `magic` | game | `"CXSAP01\0"` once the block is set up (at boot) |
-| 0x08 | 1 | `version` | game | 1 |
+| 0x08 | 1 | `version` | game | 2 |
 | 0x09 | 1 | `status` | game | bit 0 ready; bit 1 in game (a game was started or a save loaded); bit 2 solo mode (the game writes `recv` itself: the client must not) |
 | 0x0A | 2 | | | reserved |
 | 0x0C | 2 | `recv.receivedIndex` | client | the client's own bookkeeping (for example the index of the next item to receive); the game only saves and restores it |
@@ -52,6 +52,14 @@ out, `mem_heap_init`). The defined part is 0x38 bytes:
 | 0x14 | 1 | `localFlags` | game | the same bits as `recv.items`, for what was done in this game: bits 0-3 the coloured gems picked up, bits 4-7 the boss that gives that power beaten |
 | 0x15 | 3 | | | reserved |
 | 0x18 | 32 | `locations[level]` | game | one byte per level id, below |
+| 0x38 | 4 | `seed` | game | solo mode: the seed being played ("In-game seeds", below); else 0 |
+| 0x3C | 1 | `seedInfo` | game | bit 0: the tables come from `seed`; bit 1: the level order is shuffled too |
+| 0x3D | 1 | `seedTries` | game | how many tries the generator took |
+| 0x3E | 2 | `logicId` | game | the id of the ROM's seed logic |
+
+Under the block, at **0x0203FC00**, are the tables in use, a copy of the
+ROM's configuration table (below). The heap leaves out the top 0x400
+bytes of EWRAM for both.
 
 `locations[level]` bits:
 
@@ -97,7 +105,7 @@ is idempotent, so it is safe to repeat (on every reconnect, after a
 reset, after a save is loaded).
 
 The game saves the 8 bytes of `recv` with the slot (in the save
-record's spare bytes, 8 per slot) and restores them when the slot is
+record's spare bytes, 8 per slot, then 5 per slot for the seed) and restores them when the slot is
 loaded, so a save played without the client keeps its items.
 `receivedIndex` is there for a client that prefers to deliver items one
 by one: it can store the index of the next item there, and it is saved
@@ -118,7 +126,7 @@ at boot.
   of COMPLETION_TOTAL (72): 100% with every item. Neo Cortex's "over 99%
   completion" test for Mega-Mix uses it.
 - **Boss entries** (`LevelSelect::PlaceItems`): world w's boss shows once
-  `recv.crystals >= gApConfig.bossCrystals[w]` (5, 10, 15, 20 by
+  `recv.crystals >= gApTable.bossCrystals[w]` (5, 10, 15, 20 by
   default; see the configuration table below).
 - **Next world** (`LevelSelect::IsNextWorldOpen`): unchanged, still the
   *local* power bit: a world's page opens once the boss before it has
@@ -140,8 +148,12 @@ at boot.
 `gApConfig` (`ap_state.h`, its defaults in `ap_config.cpp`) is a
 0x234-byte ROM table that a patcher rewrites in the built ROM. Find it
 by its magic, `CXSAPCFG` (the only copy in the ROM), or by the map
-file's `gApConfig`. The code reads it from the ROM, so a patched table
-takes effect without rebuilding.
+file's `gApConfig`. A patched table takes effect without rebuilding.
+
+At boot, `ApInit` copies the table to RAM, `gApTable` at 0x0203FC00, and
+everything reads the copy. It can then change while the game runs: a seed
+fills it in solo mode, and a client may write it in Archipelago mode. The
+one exception is the mode. `ApIsSolo` always reads it from the ROM.
 
 | offset | size | name | meaning |
 |---:|---:|---|---|
@@ -212,46 +224,126 @@ where they are (the world after a boss opens with that boss's power);
 only the 20 numbered levels move. An id over 19 leaves that slot's own
 level.
 
+## In-game seeds
+
+A solo ROM shows the seed screen on New Game (`SeedScreen`). It makes the
+level order, the boss thresholds and the rewards from a 32-bit seed, so a new
+game needs no patching. An Archipelago-mode ROM never shows it.
+
+| key | does |
+|---|---|
+| left, right | choose one of the eight pictures |
+| up, down | change it |
+| SELECT | another random seed (the screen opens on one) |
+| L | shuffle the levels too, or keep their original order |
+| A, START | play the seed |
+| R | play without a seed: the ROM's own table |
+| B | back to the title |
+
+The pause menu then has a sixth page with the seed's pictures. The pictures
+(`sSeedPictures`, `seed_pictures.cpp`) are four bits each. To share a game,
+give the pictures (or the eight digits under them) and the levels setting.
+
+**The save** holds only the seed and its settings. Loading makes the tables
+again. The slot also keeps the logic's id: a ROM with other rules would make
+another game of the same seed, so it refuses the slot with the error sound.
+An Archipelago-mode ROM refuses a seeded slot too.
+
+### The logic: `games/xs/data/ap_logic.json`
+
+The rules are data. `tools/ap_logic.py` checks them and compiles them into
+`build/include/constants/ap_logic.h` as part of `make`; a mistake stops the
+build with a message.
+
+| key | meaning |
+|---|---|
+| `boss_crystals` | the crystals each world's boss needs, in a seeded game |
+| `relics_hold_progression` | whether a relic time may hold something needed to finish |
+| `also_progression` | items to keep off the relic times though no rule names them |
+| `levels.X.requires` | what every location of level X needs |
+| `levels.X.locations` | what one of them needs too (`crystal`, `crate_gem`, `gem_path_gem`, `sapphire_relic`, ..., `red_gem`, ...) |
+| `bosses.X.requires` | what the boss needs beyond its crystals |
+
+A rule is `""` or powers and coloured gems joined with `and`, `or` and
+brackets, for example `"double_jump or (tornado_spin and red_gem)"`. That a
+level's world must be open is built in. Every item a rule names, and the
+crystals, become progression items.
+
+The rules today are cautious. A level, and a boss, needs the powers the
+original game would have given by then: Super Body Slam for world 2's, Double
+Jump too for world 3's, and Tornado Spin too for world 4's, wherever the
+shuffle puts them. Nobody has checked which locations really need each power;
+relaxing a rule after checking makes seeds more varied.
+
+To change the rules:
+
+1. Edit `ap_logic.json` and run `python3 tools/ap_logic.py --check`.
+2. Run `python3 tools/ap_seed_test.py`. It must report 0 bad seeds. If the
+   tries get near 200, the rules leave too little room.
+3. Build. The logic id changes, so every seed is a new game and saves of
+   older seeds are refused.
+
+### The generator
+
+`ap_seed.cpp` shuffles the levels (if asked), then places each progression
+item in a random location that can be reached with the items not placed yet
+("assumed fill"). If one has nowhere to go it starts again. The rest of the
+original game's items fill the remaining places. `tools/ap_seed.py` is the
+same algorithm in Python. Change both together and raise
+`GENERATOR_VERSION` in `tools/ap_logic.py`.
+
+Checked with `ap_seed_test.py` on 60,000 seeds: the game's own code and the
+Python give the same tables, and a separate walk through each game reaches
+every location. With the levels shuffled a seed takes 4.1 tries on average
+and 34 at most (200 are allowed); in the original order, 2 at most.
+On the GBA a 9-try seed took 21 frames, 0.35 s, on a dark screen; by that
+rate the slowest of the 60,000 would take a little over a second.
+
 ### Tools
 
 - `tools/ap_config.py show ROM` and `tools/ap_config.py patch ROM OUT [--solo|--ap] [--order ...] [--bosses ...] [--reward ID=ITEM ...] [--display ID=ITEM ...] [--hide-items|--no-hide-items] [--json CONFIG]`: read or write the table.
+- `tools/ap_logic.py`, `tools/ap_seed.py`, `tools/ap_seed_test.py`: the in-game seeds' logic compiler, spoilers and checks (above).
 - `tools/ApEditor` (C# WPF, .NET 8): edits the mode, the boss thresholds, the level order, the solo rewards and the items shown in Archipelago mode (with a seeded shuffle that has no logic, so a shuffle may not be beatable), loads and saves the same JSON as `ap_config.py`, writes a test ROM (a copy of the built ROM with only the table changed), and can rebuild the decomp in WSL. Build it with `dotnet build tools/ApEditor -c Release`, then run `tools/ApEditor/bin/Release/net8.0-windows/ApEditor.exe` (it finds the decomp folder from where it runs). The rebuild command defaults to `wsl.exe -d Ubuntu -- bash /home/short/build_wsl.sh`; set `AP_EDITOR_BUILD` to change it.
 
 ## Building
 
 `make` builds `crashbandicootxs.gba` and `crashbandicootxs.map` in the
 tree's root, as for the original (INSTALL.md); `make compare` now says
-FAILED, which is expected. The block's address (0x0203FF00) is fixed and
-does not move with the code.
+FAILED, which is expected. The RAM addresses (0x0203FC00 for the tables,
+0x0203FF00 for the block) are fixed and do not move with the code.
 
 `dist/crashbandicootxs_archipelago.bps` is the BPS delta from the retail
-ROM to this build, made with `tools/make_bps.py` (see
+ROM to this build (`crashbandicootxs_solo_seeds.bps` to its solo-mode copy), made with `tools/make_bps.py` (see
 `docs/ap_integration.md`, "Patching a retail ROM").
 
 `tools/ap_boottest.py` boots the ROM in mGBA (its GDB stub) and checks
 the block, the boss gate, a local crystal, solo mode with a changed
-level order, and the items shown on the level select and by a pickup (`--script block|gate|boss|crystal|solo|display`).
+level order, the items shown on the level select and by a pickup, and a
+seed entered, saved and loaded (`--script block|gate|boss|crystal|solo|display|seed`).
 
 ## Files
 
 - `engine/include/game/archipelago/ap_state.h`, `engine/src/game/archipelago/ap_state.cpp`: the block, the solo rewards, the level order.
+- `engine/src/game/archipelago/ap_seed.cpp`, `games/xs/data/ap_logic.json`, `tools/ap_logic.py`: the seed generator and its rules.
+- `engine/include/game/ui/seed_screen.hpp`, `engine/src/game/ui/seed_screen.cpp`, `seed_pictures.cpp`: the seed screen and the seed's pictures.
+- `engine/src/game/ui/pause_menu*.cpp`: the pause menu's seed page.
 - `engine/src/game/archipelago/ap_config.cpp`: the configuration table's defaults.
 - `engine/include/game/archipelago/ap_display.hpp`, `engine/src/game/archipelago/ap_display.cpp`: the item each location is shown as, and its art, sparkle, sound and text.
 - `games/xs/graphics/sprites/bank56_archipelago/`: the Archipelago icon (animation 1 is laid out for the level select's half size).
 - `engine/src/game/objects/spawn_gems.cpp`, `spawn_pickups.cpp`, `engine/src/game/entities/sprite.cpp`, `engine/src/game/crash/player_update.cpp`: the pickups' art, touch area, sparkle and sound.
 - `engine/src/game/ui/power_dialog.cpp`, `power_dialog_draw.cpp`: the screen after a boss.
 - `engine/src/game/ui/level_select_pages.cpp`: the level select's icons.
-- `games/xs/ldscript.txt`: links `ap_state.o`, `ap_config.o` and `ap_display.o` at the end of the ROM section.
+- `games/xs/ldscript.txt`: links the new files at the end of the ROM section.
 - `engine/src/game/ui/level_select_entry.cpp`, `level_select.cpp`: the level order.
 - `tools/ap_locations.py`, `tools/ap_config.py`, `tools/ApEditor/`, `tools/ap_boottest.py`, `tools/make_bps.py`: the tools.
-- `engine/src/engine/sys/memory.cpp`: the heap leaves the block out.
+- `engine/src/engine/sys/memory.cpp`: the heap leaves the tables and the block out.
 - `engine/src/game/level/game_progress.cpp`: the counts.
 - `engine/src/game/level/level_state.cpp`, `level_state.hpp`: the powers, the boss bits, the sync on load.
-- `engine/src/game/level/game_frame.cpp`: the sync when a level is won.
+- `engine/src/game/level/game_frame.cpp`: the sync when a level is won, the seed screen on New Game.
 - `engine/src/game/level/spawn_markers.cpp`: `ApInit` when the level state is made.
 - `packages/crashdata/src/crashdata/levels/__init__.py`: the bosses' "on_clear" tests the local bits.
 - `engine/include/game/ui/level_select.hpp`: the boss entries.
 - `engine/src/game/objects/spawn_gem_platforms.cpp`: the gem platforms.
 - `engine/src/game/ui/pause_menu_collectibles.cpp`, `pause_menu_pages_init.cpp`: the powers and gems pages, the relic total.
 - `engine/src/game/bosses/cortex.cpp`, `dingodile.cpp`, `tiny.cpp`: the bosses' reward tests.
-- `engine/src/game/ui/save_menu_input.cpp`: `recv` saved with a slot and loaded with it.
+- `engine/src/game/ui/save_menu_input.cpp`: `recv` and the seed saved with a slot and loaded with it.

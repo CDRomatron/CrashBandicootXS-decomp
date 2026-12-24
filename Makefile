@@ -368,6 +368,14 @@ $(GENERATED_INCLUDE_DIR)/constants/sfx.h: $(XS_DIR)/sound/sfx_table.json $(PY_SF
 	@mkdir -p $(dir $@)
 	python3 tools/sfx_table.py --constants $@
 
+# The logic of the in-game seeds (docs/archipelago.md), for ap_seed.cpp.
+GENERATED_HEADERS += $(GENERATED_INCLUDE_DIR)/constants/ap_logic.h
+
+$(GENERATED_INCLUDE_DIR)/constants/ap_logic.h: $(XS_DIR)/data/ap_logic.json tools/ap_logic.py tools/ap_locations.py \
+		$(XS_DIR)/data/levels/levels.json
+	@mkdir -p $(dir $@)
+	python3 tools/ap_logic.py --header $@
+
 # Every C object waits for all the generated constants headers (order-only,
 # so a regenerated header rebuilds only the objects whose .d lists it).
 $(C_OBJS) $(CXX_OBJS) $(LIB_C_OBJS) $(LIBGCC2_OBJS): | $(GENERATED_HEADERS)

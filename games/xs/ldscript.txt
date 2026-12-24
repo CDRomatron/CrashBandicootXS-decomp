@@ -506,6 +506,17 @@ SECTIONS
         . = ALIGN(4);
         build/crashbandicootxs/src/game/archipelago/ap_display.o(.text);
         build/crashbandicootxs/src/game/archipelago/ap_display.o(.rodata);
+        . = ALIGN(4);
+        build/crashbandicootxs/src/game/archipelago/ap_seed.o(.text);
+        build/crashbandicootxs/src/game/archipelago/ap_seed.o(.rodata);
+        . = ALIGN(4);
+        build/crashbandicootxs/src/game/ui/seed_pictures.o(.text);
+        build/crashbandicootxs/src/game/ui/seed_pictures.o(.rodata);
+        . = ALIGN(4);
+        build/crashbandicootxs/src/game/ui/seed_screen.o(.text);
+        build/crashbandicootxs/src/game/ui/seed_screen.o(.rodata);
+        build/crashbandicootxs/src/game/ui/pause_menu_pages_init.o(.rodata); /* the seed page's texts */
+        build/crashbandicootxs/src/game/ui/pause_menu_pages_draw.o(.rodata);
         build/crashbandicootxs/src/game/ui/level_select.o(.rodata); /* SetRecordIcons' */
         . = ALIGN(4);
         build/crashbandicootxs/src/game/archipelago/ap_config.o(.rodata);

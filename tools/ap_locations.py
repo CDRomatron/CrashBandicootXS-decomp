@@ -43,8 +43,8 @@ def title(name):
     return " ".join(w[:1].upper() + w[1:] for w in name.split(" "))
 
 
-def main():
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "ap_locations.json")
+def build():
+    """The list, as main() writes it."""
     names = entity_type_names()
     data = read_json(LEVELS_JSON)
     levels, locations = [], []
@@ -76,12 +76,17 @@ def main():
             power = (lv.get("on_clear") or {}).get("power")
             add(i * 8 + 6, "Boss Beaten", POWER_ITEMS.get(power, 0))
     locations.sort(key=lambda l: l["id"])
-    doc = {"generated_by": "tools/ap_locations.py", "items": ITEMS,
+    return {"generated_by": "tools/ap_locations.py", "items": ITEMS,
            "other_player_item": 14,  # AP_ITEM_OTHER, only in gApConfig.display
            "levels": levels, "locations": locations,
            "worlds": len(data.get("worlds") or []), "levels_per_world": 5}
+
+
+def main():
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "ap_locations.json")
+    doc = build()
     out.write_text(json.dumps(doc, indent=1) + "\n")
-    print("%s: %d levels, %d locations" % (out, len(levels), len(locations)))
+    print("%s: %d levels, %d locations" % (out, len(doc["levels"]), len(doc["locations"])))
 
 
 if __name__ == "__main__":

@@ -50,4 +50,5 @@ void PauseMenu::InitInfo()
     InitGemsPage();
     InitRelicsPage();
     InitTimeTrialPage();
+    InitSeedPage();
 }

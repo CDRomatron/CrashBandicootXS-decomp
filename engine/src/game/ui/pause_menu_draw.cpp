@@ -70,7 +70,8 @@ void PauseMenu::Animate()
     pageTimer--;
     if (pageTimer == 0) {
         page++;
-        page = __modsi3(page, 5);
+        page = __modsi3(page, seedPictures != NULL ? 6 : 5);
+        AssignPalettes(); // Archipelago: the seed's need the others' slots
         pageTimer = 0xb4;
     }
 
@@ -157,6 +158,9 @@ void PauseMenu::Draw()
         break;
     case 4:
         DrawTimeTrialPage();
+        break;
+    case 5:
+        DrawSeedPage();
         break;
     }
     if (blinkTimer == 0)

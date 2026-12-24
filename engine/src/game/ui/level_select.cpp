@@ -135,7 +135,7 @@ LevelSelect::LevelSelect(s32 level)
     dispcnt.bits.obj = 1;
     if (level <= LEVEL_LAST_NUMBERED) {
         // Archipelago: the page and entry of the level's slot
-        // (gApConfig.levelOrder)
+        // (gApTable.levelOrder)
         s32 slot = ApLevelSlot(level);
 
         world = LEVEL_SELECT_WORLD_OF_LEVEL(slot);

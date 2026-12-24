@@ -4,6 +4,7 @@
 #include "game/level/level_state.hpp"
 #include "engine/sys/key_input.hpp"
 #include "engine/sys/frame_limiter.hpp"
+#include "game/ui/seed_screen.hpp"
 
 extern "C" {
 #include "engine/sys/system.h"
@@ -147,6 +148,7 @@ PauseMenu::~PauseMenu()
     for (s32 k = 0; k < (s32)ARRAY_COUNT(powerIcons); k++)
         delete powerIcons[k];
     delete crystalIcon;
+    delete seedPictures;
 }
 
 /* PauseMenu::Loop (menus.hpp; C++ since the #664 cleanup), after the

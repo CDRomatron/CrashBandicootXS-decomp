@@ -1,0 +1,37 @@
+{
+  "about": "The rules of the in-game seeds (solo mode): what the player needs to reach each location. Read docs/archipelago.md, 'In-game seeds', before changing it: any change gives every seed a new game, and saves of older seeds are refused.",
+
+  "boss_crystals": [5, 10, 15, 20],
+  "relics_hold_progression": false,
+  "also_progression": ["turbo_run"],
+
+  "levels": {
+    "JUNGLE_JAM": {"requires": ""},
+    "SHIPWRECKED": {"requires": ""},
+    "TEMPLE_OF_BOOM": {"requires": "", "locations": {"gem_path_gem": "red_gem"}},
+    "FROSTBITE_CAVERN": {"requires": ""},
+    "JUST_IN_SLIME": {"requires": ""},
+    "SNOW_CRASH": {"requires": "super_body_slam", "locations": {"gem_path_gem": "blue_gem"}},
+    "ROCKET_RACKET": {"requires": "super_body_slam"},
+    "JUST_HANGIN": {"requires": "super_body_slam", "locations": {"gem_path_gem": "green_gem"}},
+    "SHARK_ATTACK": {"requires": "super_body_slam"},
+    "RUINED": {"requires": "super_body_slam"},
+    "SNOW_JOB": {"requires": "super_body_slam and double_jump"},
+    "ACE_OF_SPACE": {"requires": "super_body_slam and double_jump", "locations": {"gem_path_gem": "yellow_gem"}},
+    "SUNKEN_CITY": {"requires": "super_body_slam and double_jump"},
+    "DOWN_THE_HOLE": {"requires": "super_body_slam and double_jump"},
+    "BLIMP_BONANZA": {"requires": "super_body_slam and double_jump"},
+    "STAR_TO_FINISH": {"requires": "super_body_slam and double_jump and tornado_spin"},
+    "AIR_SUPPLY": {"requires": "super_body_slam and double_jump and tornado_spin"},
+    "NO_FLY_ZONE": {"requires": "super_body_slam and double_jump and tornado_spin"},
+    "DRIP_DRIP_DRIP": {"requires": "super_body_slam and double_jump and tornado_spin"},
+    "FINAL_COUNTDOWN": {"requires": "super_body_slam and double_jump and tornado_spin"}
+  },
+
+  "bosses": {
+    "DINGODILE": {"requires": ""},
+    "N_GIN": {"requires": "super_body_slam"},
+    "TINY": {"requires": "super_body_slam and double_jump"},
+    "NEO_CORTEX": {"requires": "super_body_slam and double_jump and tornado_spin"}
+  }
+}

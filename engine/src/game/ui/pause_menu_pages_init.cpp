@@ -1,5 +1,7 @@
 #include "game/ui/menus.hpp"
 #include "game/level/level_state.hpp"
+#include "game/ui/seed_screen.hpp"
+#include "engine/text/font.hpp"
 
 extern "C" {
 #include "engine/util/util.h"
@@ -13,6 +15,7 @@ using Game::Entities::Sprite;
 using Game::Entities::UiSprite;
 using Game::Level::GameProgress;
 using Game::Ui::PauseMenu;
+using Game::Ui::SeedPictures;
 
 /* The pause menu's five info pages (PauseMenu, menus.hpp), built by
  * InitInfo (pause_menu_info.cpp): each page's icons, and its numbers as
@@ -147,4 +150,56 @@ void PauseMenu::InitTimeTrialPage()
             trialIcon->StartAnim(gPauseRelicIconFrames[0]);
         trialIcon->palette = trialIcon->GetAnimPaletteSlot();
     }
+}
+
+/* Archipelago: the seed page, only when the game is of a seed: its
+ * pictures in two rows, whether the levels are shuffled too. */
+void PauseMenu::InitSeedPage()
+{
+    seedPictures = 0;
+    if (ApIsSolo() && (gApState.seedInfo & AP_SEED_ACTIVE)) {
+        seedPictures = new SeedPictures;
+        seedPictures->Set(gApState.seed);
+    }
+}
+
+void PauseMenu::DrawSeedPage()
+{
+    const u8 *label;
+    s32 i;
+
+    for (i = 0; i < SeedPictures::COUNT; i++)
+        seedPictures->DrawAt(i, DISPLAY_ART_X + 164 + (i & 3) * 20, DISPLAY_ART_Y + 80 + (i >> 2) * 24, 1);
+    label = (const u8 *)"levels:";
+    gSmallFont->SetPos(DISPLAY_ART_X + 0xc2 - ((u32)gSmallFont->MeasureText(label) >> 1), DISPLAY_ART_Y + 0x78);
+    gSmallFont->DrawText(label);
+    label = (const u8 *)((gApState.seedInfo & AP_SEED_SHUFFLE_LEVELS) ? "shuffled" : "original");
+    gSmallFont->SetPos(DISPLAY_ART_X + 0xc2 - ((u32)gSmallFont->MeasureText(label) >> 1), DISPLAY_ART_Y + 0x83);
+    gSmallFont->DrawText(label);
+}
+
+/* Archipelago: gives the palettes to the page shown. The seed's pictures and
+ * the other pages' icons don't fit in the 16 together. */
+void PauseMenu::AssignPalettes()
+{
+    s32 i;
+
+    if (seedPictures == 0)
+        return;
+    gPaletteCache->FreeUnlockedSlots();
+    gSmallFont->ResetPalette();
+    gLargeFont->ResetPalette();
+    blinkEyes->palette = blinkEyes->GetAnimPaletteSlot();
+    if (page == 5) {
+        seedPictures->AssignPalettes();
+        return;
+    }
+    crystalIcon->palette = crystalIcon->GetAnimPaletteSlot();
+    trialIcon->palette = trialIcon->GetAnimPaletteSlot();
+    for (i = 0; i < (s32)ARRAY_COUNT(powerIcons); i++)
+        powerIcons[i]->palette = powerIcons[i]->GetAnimPaletteSlot();
+    for (i = 0; i < (s32)ARRAY_COUNT(gemIcons); i++)
+        gemIcons[i]->palette = gemIcons[i]->GetAnimPaletteSlot();
+    for (i = 0; i < (s32)ARRAY_COUNT(relicIcons); i++)
+        relicIcons[i]->palette = relicIcons[i]->GetAnimPaletteSlot();
 }

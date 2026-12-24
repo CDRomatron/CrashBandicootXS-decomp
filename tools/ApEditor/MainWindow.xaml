@@ -117,7 +117,7 @@
                         <TextBlock x:Name="RewardStatus" VerticalAlignment="Center" Margin="6,0,0,0" />
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="Gray" TextWrapping="Wrap"
-                               Text="Solo mode gives and shows the Reward column. Archipelago mode shows the Shown as column; the client gives the items." />
+                               Text="Solo mode gives and shows the Reward column: press R (play without a seed) on the seed screen, as A plays the seed instead of this table. Archipelago mode shows the Shown as column; the client gives the items." />
                     <DataGrid x:Name="RewardsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
                               CanUserDeleteRows="False" HeadersVisibility="Column" SelectionMode="Single">
                         <DataGrid.Columns>

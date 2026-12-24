@@ -324,6 +324,11 @@ void SaveMenu::LoadInput(u32 keys, SaveData *handle)
             gAudioContext->PlaySfx(SFX_MENU_ERROR, 0x100);
             return;
         }
+        // Archipelago: a seed of another logic, or of solo mode
+        if (!ApCanLoadSlot(handle->unused_1c0, cursor)) {
+            gAudioContext->PlaySfx(SFX_MENU_ERROR, 0x100);
+            return;
+        }
         gAudioContext->PlaySfx(SFX_MENU_SELECT, 0x100);
         handle->ReadSlot(cursor, &buf);
         ApLoadSlot(handle->unused_1c0, cursor); // Archipelago: the items received

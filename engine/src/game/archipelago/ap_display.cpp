@@ -67,10 +67,10 @@ s32 ApDisplayItem(s32 location)
 {
     s32 item;
 
-    if (gApConfig.flags & AP_CONFIG_SOLO)
-        item = gApConfig.rewards[location];
+    if (ApIsSolo())
+        item = gApTable.rewards[location];
     else
-        item = gApConfig.display[location];
+        item = gApTable.display[location];
     if (item > AP_ITEM_OTHER)
         item = AP_ITEM_OTHER;
     return item;
@@ -92,7 +92,7 @@ static s32 OriginalItem(s32 location)
 
 s32 ApLevelSelectItem(s32 location, s32 checked)
 {
-    if ((gApConfig.flags & AP_CONFIG_HIDE_ITEMS) && !checked)
+    if ((gApTable.flags & AP_CONFIG_HIDE_ITEMS) && !checked)
         return OriginalItem(location);
     return ApDisplayItem(location);
 }

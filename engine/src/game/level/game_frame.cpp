@@ -8,6 +8,7 @@
 #include "engine/actor/actor_category_stats.hpp"
 #include "engine/actor/actor_category.hpp"
 #include "game/ui/level_select.hpp"
+#include "game/ui/seed_screen.hpp"
 #include "level_on_clear.h"
 
 extern "C" {
@@ -33,6 +34,7 @@ using Game::Level::LevelState;
 using Game::Ui::Hud;
 using Game::Ui::LevelSelect;
 using Game::Ui::SaveMenu;
+using Game::Ui::SeedScreen;
 using Game::Ui::TitleScreen;
 
 /* UpdateGameFrame - the main per-frame game-loop driver at the head of
@@ -103,11 +105,15 @@ load:
         RunCredits();
         goto load;
     }
+    ApNewGame(); // Archipelago: nothing left of the game before
     if (result != 0) {
         SaveMenu::Open();
         SaveMenu::Run(SAVE_MENU_STATE_LOAD, 0);
         SaveMenu::Close();
     } else {
+        // Archipelago: solo mode can play a seed
+        if (ApIsSolo() && !SeedScreen::Run())
+            goto load;
         gLevelState->PlayCutscene(2);
     }
     for (;;) {

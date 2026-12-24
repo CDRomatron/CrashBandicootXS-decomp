@@ -47,7 +47,7 @@ void PauseMenu::DrawCrystalsPage()
  * (0xc2, 0x2c). */
 void PauseMenu::DrawPageTitle()
 {
-    const u8 *label = GetUiText(gPauseMenuPageTitles[page]);
+    const u8 *label = page == 5 ? (const u8 *)"seed" : GetUiText(gPauseMenuPageTitles[page]);
     /* `w` is needed: inlined, the instructions differ */
     u32 w = gSmallFont->MeasureText(label);
 

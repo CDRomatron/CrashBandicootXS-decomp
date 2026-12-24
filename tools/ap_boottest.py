@@ -9,8 +9,9 @@ tree's root after `make`:
 Each script boots a fresh copy of the ROM with no save:
 
 - block: at the level select, the shared block at 0x0203FF00 has its
-  magic, version 1, and the ready and in-game status bits, and nothing
-  received;
+  magic, version 2, the logic's id, the ready and in-game status bits,
+  nothing received and no seed (Archipelago mode has no seed screen), and
+  the tables in use at 0x0203FC00 are the ROM's gApConfig;
 - gate: world 1's five levels cleared *locally* (their crystal bits poked
   into the save block) don't show the boss entry; received crystals
   (recv.crystals = 5, poked into the shared block) do, once the page is
@@ -24,11 +25,17 @@ Each script boots a fresh copy of the ROM with no save:
   crystal count stays 0;
 - solo: a copy of the ROM patched (tools/ap_config.py) to solo mode, with
   slots 0 and 7 of the level order swapped and Just Hangin's crystal
-  (location 56) rewarding the double jump: a new game's cursor stays on
+  (location 56) rewarding the double jump, played without a seed (R on
+  the seed screen): a new game's cursor stays on
   world 1 (Jungle Jam's new slot is on world 2, not open), and A on its
   first entry starts Just Hangin' (level 7); its crystal, won, sets
   locations[7] bit 0 and the game itself gives the double jump
   (recv.items bit 7), not a crystal;
+- seed: solo mode, a seed put together on the seed screen: the tables in
+  use are the ones tools/ap_seed.py makes of it; Dingodile beaten (poked)
+  and the game saved, the tables wiped and the slot loaded: the same
+  tables again, and Dingodile's item received. A slot of another logic
+  (its id poked) isn't loaded. Prints how long the generator took;
 - display: a copy patched so that Jungle Jam's locations hold other items:
   the level select's five icons have those items' art; the crystal's
   pickup is a platinum relic in its own palette, and touching it still
@@ -43,6 +50,8 @@ import struct
 import sys
 
 sys.path.insert(0, "tools")
+import ap_logic  # noqa: E402
+import ap_seed  # noqa: E402
 import boottest as B  # noqa: E402
 
 KEY_A, KEY_UP, KEY_DOWN = B.KEY_A, B.KEY_UP, B.KEY_DOWN
@@ -73,6 +82,8 @@ _mgba_09_pc_fix()
 
 AP = 0x0203FF00  # gApState (ap_state.h)
 AP_MAGIC = b"CXSAP01\0"
+AP_TABLE, AP_TABLE_SIZE = 0x0203FC00, 0x234  # gApTable, a copy of gApConfig
+AP_SEED, AP_SEED_INFO, AP_SEED_TRIES, AP_LOGIC_ID = 0x38, 0x3C, 0x3D, 0x3E
 AP_VERSION, AP_STATUS, AP_RECV, AP_LOCAL_FLAGS, AP_LOCATIONS = 0x08, 0x09, 0x0C, 0x14, 0x18
 RECV_CRYSTALS, RECV_ITEMS = AP_RECV + 2, AP_RECV + 7
 
@@ -93,11 +104,13 @@ def event(st, *e):
 
 def ap_block(st, tag):
     def read(g):
-        d = g.read(AP, 0x38)
+        d = g.read(AP, 0x40)
         event(st, "Ap", tag, {
             "magic": d[0:8].hex(), "version": d[AP_VERSION], "status": d[AP_STATUS],
             "recv": d[AP_RECV:AP_RECV + 8].hex(), "localFlags": d[AP_LOCAL_FLAGS],
-            "locations": list(d[AP_LOCATIONS:AP_LOCATIONS + 25])})
+            "locations": list(d[AP_LOCATIONS:AP_LOCATIONS + 25]),
+            "seed": struct.unpack_from("<I", d, AP_SEED)[0], "seedInfo": d[AP_SEED_INFO],
+            "seedTries": d[AP_SEED_TRIES], "logicId": struct.unpack_from("<H", d, AP_LOGIC_ID)[0]})
     return read
 
 
@@ -124,8 +137,21 @@ def until_level_select(st, poke_exit, limit=4000, start_too=False):
     raise RuntimeError("never back at the level select")
 
 
+def table(st, tag):
+    def read(g):
+        event(st, "Table", tag, g.read(AP_TABLE, AP_TABLE_SIZE).hex())
+    return read
+
+
+def to_seed_screen(st):
+    """Its song is the level select's; it reads keys once it has faded in."""
+    yield from B.until_song(st, B.SONG_WARP_ROOM)
+    yield from B.wait(8)
+
+
 def script_block(st, syms):
     yield from to_level_select(st)
+    st.actions.append(table(st, "level select"))
     st.actions.append(ap_block(st, "level select"))
     yield from B.wait(2)
 
@@ -238,6 +264,8 @@ def script_solo(st, syms):
         g.write(a, struct.pack("<I", u32(g, a) | 1))
         event(st, "Poke", "just hangin' crystal picked up")
 
+    yield from to_seed_screen(st)
+    yield from press(B.KEY_R, 4)
     yield from to_level_select(st)
     st.actions.append(ap_block(st, "solo level select"))
     yield from press(KEY_A, 300)  # the first entry, no override
@@ -247,6 +275,72 @@ def script_solo(st, syms):
     yield from B.wait(60)
     st.actions.append(ap_block(st, "after Just Hangin'"))
     yield from B.wait(2)
+
+
+LOCATION_DINGODILE = LEVEL_DINGODILE * 8 + 6
+MENU_STATE, MENU_CART_SAVE = 0x0C, 0x8C  # SaveMenu (save_menu.hpp)
+MENU_MAIN, MENU_LOAD, MENU_SAVE = 0, 1, 5
+SAVE_SPARE = 0x1C0  # SaveData::unused_1c0: slot 0's recv, its receivedIndex first
+
+
+def script_seed(st, syms):
+    def beat_dingodile(g):
+        a = u32(g, u32(g, syms["gLevelSelect"]) + LS_SAVE) + PROGRESS_FLAGS
+        g.write(a, bytes([g.read(a, 1)[0] | FLAG_SUPER_BODY_SLAM]))
+        event(st, "Poke", "Dingodile beaten")
+
+    def wipe(g):
+        for i in range(0, AP_TABLE_SIZE, 4):  # mGBA refuses a long write
+            g.write(AP_TABLE + i, b"\0" * 4)
+        for i in range(AP_RECV, AP_LOGIC_ID, 2):
+            g.write(AP + i, b"\0" * 2)
+        event(st, "Poke", "the tables, items, locations and seed wiped")
+
+    def other_logic(g):
+        a = u32(g, u32(g, syms["gSaveMenu"]) + MENU_CART_SAVE) + SAVE_SPARE
+        g.write(a, bytes([g.read(a, 1)[0] ^ 1]))
+        event(st, "Poke", "the slot's logic id, one bit")
+
+    def menu(tag):
+        def read(g):
+            event(st, "Menu", tag, u32(g, u32(g, syms["gSaveMenu"]) + MENU_STATE))
+        return read
+
+    def act(action):  # actions run a frame late
+        st.actions.append(action)
+        yield from B.wait(4)
+
+    def open_menu():
+        yield from press(B.KEY_START, 150)
+
+    yield from to_seed_screen(st)
+    for key in (B.KEY_SELECT, B.KEY_UP, B.KEY_RIGHT, B.KEY_DOWN, B.KEY_LEFT, B.KEY_LEFT, B.KEY_UP, B.KEY_L, B.KEY_L):
+        yield from press(key, 6)
+    yield from press(KEY_A, 4)
+    yield from to_level_select(st)
+    yield from act(ap_block(st, "seeded"))
+    yield from act(table(st, "seeded"))
+    yield from act(beat_dingodile)
+    yield from open_menu()
+    yield from act(menu("open"))
+    yield from press(KEY_DOWN, 12)
+    yield from press(KEY_DOWN, 12)
+    yield from press(KEY_A, 20)
+    yield from act(menu("save"))
+    yield from press(KEY_A, 120)  # into slot 1
+    yield from act(menu("saved"))
+    yield from press(B.KEY_B, 200)  # from the options back to the level select
+    yield from act(wipe)
+    yield from open_menu()  # reads the cartridge again
+    yield from act(other_logic)
+    yield from press(KEY_A, 20)
+    yield from press(KEY_A, 60)
+    yield from act(menu("other logic"))
+    yield from act(ap_block(st, "other logic"))
+    yield from act(other_logic)
+    yield from press(KEY_A, 200)
+    yield from act(ap_block(st, "loaded"))
+    yield from act(table(st, "loaded"))
 
 
 # Jungle Jam's locations as other items: its crystal a platinum relic, its
@@ -311,10 +405,10 @@ def script_display(st, syms):
 
 
 SCRIPTS = {"display": script_display, "block": script_block, "gate": script_gate, "boss": script_boss, "crystal": script_crystal,
-           "solo": script_solo}
+           "solo": script_solo, "seed": script_seed}
 
 
-def check(name, log):
+def check(name, log, rom_table):
     ev = log["events"]
 
     def kind(k):
@@ -331,9 +425,12 @@ def check(name, log):
         if aps:
             a = aps[0]
             need(a["magic"] == AP_MAGIC.hex(), "magic CXSAP01")
-            need(a["version"] == 1, "version 1")
+            need(a["version"] == 2, "version 2")
+            need(a["logicId"] == ap_logic.load()["id"], "the id of ap_logic.json's logic")
+            need(a["seedInfo"] == a["seed"] == 0, "no seed")
             need(a["status"] & 3 == 3, "status: ready and in game")
             need(a["recv"] == "00" * 8, "nothing received")
+        need([e[1] for e in kind("Table")] == [rom_table.hex()], "the tables in use are the ROM's")
     elif name == "gate":
         pages = {e[0]: e[1] for e in kind("Page")}
         need(len(pages) == 4 and all(p["world"] == 0 for p in pages.values()), "every sample is of world 1's page")
@@ -349,6 +446,29 @@ def check(name, log):
             need(a["locations"][LEVEL_DINGODILE] & 0x40, "locations[Dingodile]: cleared (bit 6)")
             need(a["localFlags"] & FLAG_SUPER_BODY_SLAM, "localFlags: Dingodile beaten (super body slam bit)")
             need(a["recv"] == "00" * 8, "the power is not received: recv unchanged")
+    elif name == "seed":
+        blocks = {e[0]: e[1] for e in kind("Ap")}
+        tables = {e[0]: bytes.fromhex(e[1]) for e in kind("Table")}
+        menus = {e[0]: e[1] for e in kind("Menu")}
+        need(len(blocks) == 3 and len(tables) == 2, "every sample")
+        if len(blocks) == 3 and len(tables) == 2:
+            a, b = blocks["seeded"], blocks["loaded"]
+            logic = ap_logic.load()
+            tries, order, rewards = ap_seed.generate(logic, a["seed"])
+            t = tables["seeded"]
+            need(a["seedInfo"] == 3 and a["seedTries"] == tries, "a seed is in use, levels shuffled, %d tries" % tries)
+            need(list(t[0x0C:0x10]) == logic["boss_crystals"], "the logic's boss crystals")
+            need(list(t[0x10:0x24]) == order, "ap_seed.py's level order")
+            need(all(t[0x24 + i] == rewards.get(i, 0) for i in range(264)), "ap_seed.py's rewards")
+            need(menus == {"open": MENU_MAIN, "save": MENU_SAVE, "saved": menus.get("saved"), "other logic": MENU_LOAD},
+                 "the save menu went as planned, and refused the slot of another logic: %s" % menus)
+            need(blocks["other logic"]["seedInfo"] == 0, "nothing loaded from the slot of another logic")
+            need(tables["loaded"] == t, "loaded: the same tables")
+            need([b[k] for k in ("seed", "seedInfo", "seedTries")] == [a[k] for k in ("seed", "seedInfo", "seedTries")],
+                 "loaded: the same seed")
+            need(b["locations"][LEVEL_DINGODILE] & 0x40, "loaded: Dingodile's location")
+            item, recv = rewards[LOCATION_DINGODILE], bytes.fromhex(b["recv"])
+            need((recv[7] == 1 << item - 6) if item >= 6 else recv[1 + item] == 1, "loaded: its item (%d)" % item)
     elif name == "solo":
         chosen = [e[0] for e in kind("LevelChosen")]
         need(chosen[:1] == [LEVEL_JUST_HANGIN], "the first entry starts Just Hangin' (level 7), not %s" % chosen)
@@ -390,18 +510,23 @@ def main():
     logs, failed = {}, False
     for name in args.script or list(SCRIPTS):
         rom_path, extra = args.rom, {}
-        if name in ("solo", "display"):
+        if name in ("solo", "display", "seed"):
             import subprocess
             import tempfile
             rom_path = tempfile.mktemp(suffix=".gba")
             subprocess.run([sys.executable, "tools/ap_config.py", "patch", args.rom, rom_path]
-                           + (SOLO_PATCH if name == "solo" else DISPLAY_PATCH), check=True)
+                           + {"solo": SOLO_PATCH, "display": DISPLAY_PATCH, "seed": ["--solo"]}[name], check=True)
         if name == "solo":
             # what LevelSelectLoop returned: the level the entry starts
             extra = {level_bp: lambda g: ["LevelChosen", g.reg(0)]}
+        if name == "seed":
+            def clock(what):
+                return lambda g: [what, u32(g, syms["gVBlankCounter"])]
+            extra = {syms["ApGenerate"]: clock("Generate"),
+                     B.call_return(rom, syms["ApStartSeed"], syms["ApGenerate"]): clock("Generated")}
         log = B.run_script(rom_path, syms, rom, lambda st, f=SCRIPTS[name]: f(st, syms), args.timeout, extra)
         logs[name] = log
-        fails = check(name, log)
+        fails = check(name, log, rom(syms["gApConfig"], AP_TABLE_SIZE))
         failed |= bool(fails)
         print("%s: %s (%s s)" % (name, "FAILED" if fails else "OK", log["seconds"]))
         for e in log["events"]:

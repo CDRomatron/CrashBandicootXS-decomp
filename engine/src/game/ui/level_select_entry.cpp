@@ -65,7 +65,7 @@ void LevelSelectEntry::SetSelected(u8 value)
 void LevelSelectEntry::SetLevel(s32 world, s32 index)
 {
     if (index < LEVEL_SELECT_WORLD_LEVELS(world)) {
-        // Archipelago: the level on this slot (gApConfig.levelOrder)
+        // Archipelago: the level on this slot (gApTable.levelOrder)
         id = ApSlotLevel(LEVEL_SELECT_WORLD_FIRST(world) + index);
         ShowFrame(icon, id);
     } else {

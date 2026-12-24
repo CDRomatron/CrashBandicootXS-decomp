@@ -35,9 +35,9 @@ s32 mem_heap_init(u32 reservedBytes)
 
     // zero-out the regions we're going to use
     DmaClear32(3, &mem_iwram_heap, iwram_size_left);
-    // Archipelago: the top AP_STATE_SIZE bytes are the client's block
-    // (ap_state.h), outside the heap
-    DmaFill16(3, 0, EWRAM_START, EWRAM_SIZE - AP_STATE_SIZE);
+    // Archipelago: the top AP_RESERVED_SIZE bytes are the tables in
+    // use and the client's block (ap_state.h), outside the heap
+    DmaFill16(3, 0, EWRAM_START, EWRAM_SIZE - AP_RESERVED_SIZE);
 
     // and initialize them with some defaults
     mem_iwram_heap_pointer = &mem_iwram_heap;
@@ -45,7 +45,7 @@ s32 mem_heap_init(u32 reservedBytes)
                           iwram_size_left);
     mem_ewram_heap_pointer = (struct mem_heap *)EWRAM_START;
     mem_heap_init_section(&mem_ewram_heap_pointer->base, &mem_ewram_heap_pointer->mainblock,
-                          EWRAM_SIZE - AP_STATE_SIZE);
+                          EWRAM_SIZE - AP_RESERVED_SIZE);
     mem_free_bytes_update(MEM_HEAP_BOTH);
 
     return 0;

@@ -4,12 +4,13 @@
 /* The pause menu and the power dialog as C++ (#664, docs/cplusplus.md,
  * part 10d):
  *
- *   PauseMenu    0xD4  engine/src/game/ui/pause_menu.cpp, pause_menu_draw.cpp,
+ *   PauseMenu    0xD8  engine/src/game/ui/pause_menu.cpp, pause_menu_draw.cpp,
  *                      _collectibles.cpp, _info.cpp, _pages_init.cpp,
  *                      _widgets.cpp, _pages_draw.cpp
  *   PowerDialog  0x2C  engine/src/game/ui/power_dialog.cpp, power_dialog_draw.cpp
  *
  * The sizes are the ROM's (RunPauseMenu's and ShowPowerDialog's `new`s).
+ * (Archipelago: PauseMenu has a pointer more, 0xD4 in the ROM.)
  * Neither has a vtable: they are plain classes with a constructor and a
  * destructor (`delete` calls the destructor with 3, and it frees the
  * object when bit 0 is set). Their icons are UiSprites.
@@ -161,6 +162,8 @@ static inline void SetIconBank(Game::Entities::Sprite *p, s32 index)
  * sound, warp room, restart trial), and on the right five info pages that
  * cycle every 180 frames (crystals, powers, gems, relics, the level's
  * time trial), over a background with blinking eyes. */
+class SeedPictures; // game/ui/seed_screen.hpp
+
 class PauseMenu
 {
 public:
@@ -203,6 +206,8 @@ public:
     union blend blend;                       // 0xC8 - REG_BLDCNT
     struct bldy bldy;                        // 0xCC - REG_BLDY
     union dispcnt dispcnt;                   // 0xD0 - REG_DISPCNT (gfx.h)
+    // Archipelago: the seed's page (page 5), or NULL without a seed
+    SeedPictures *seedPictures; // 0xD4
 
     PauseMenu();                                         // InitPauseMenu
     ~PauseMenu();                                        // DestroyPauseMenu
@@ -214,6 +219,9 @@ public:
     void InitGemsPage();                                 // InitPauseGemsPage
     void InitRelicsPage();                               // InitPauseRelicsPage
     void InitTimeTrialPage();                            // InitPauseTimeTrialPage
+    void InitSeedPage();
+    void DrawSeedPage();
+    void AssignPalettes(); // of the page shown
     void DrawPowersPage();                               // DrawPausePowersPage
     void DrawGemsPage();                                 // DrawPauseGemsPage
     void DrawRelicsPage();                               // DrawPauseRelicsPage
@@ -232,7 +240,7 @@ public:
     void DrawRows();                                     // DrawPauseMenuRows
 };
 
-LAYOUT_ASSERT(menus_hpp, sizeof(PauseMenu) == 0xD4);
+LAYOUT_ASSERT(menus_hpp, sizeof(PauseMenu) == 0xD8);
 
 /* The power dialog (ShowPowerDialog, from the four Show*Dialog wrappers
  * game_frame.cpp calls when a boss gives Crash a power): the power's name
