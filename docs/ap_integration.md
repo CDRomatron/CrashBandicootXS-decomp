@@ -25,13 +25,13 @@ The ROM to patch is the one this branch builds (`make` writes
 `crashbandicootxs.gba`, 8 MiB). It is **not** the retail ROM: the
 archipelago code and tables exist only in this build.
 
-Build these values come from (2026-12-23, branch `archipelago`, table
+Build these values come from (2026-12-24, branch `archipelago`, table
 version 2):
 
 | | |
 |---|---|
 | file size | 8 388 608 bytes (0x800000) |
-| SHA-1 | `00542e728da72349c202f9ce9ca1862dc01e5ad4` |
+| SHA-1 | `1bd101581e356d59926abfa824716f2ad26e79bf` |
 | `gApConfig` ROM offset | `0x7E7BDC` (bus `0x087E7BDC`) |
 
 **The config table's offset moves whenever the game code changes.** Do
@@ -55,8 +55,8 @@ is refused.
 
 | | input (retail, Europe) | output (this build) |
 |---|---|---|
-| SHA-1 | `bdd061e1b5187c0528928ec0ddb6886b1de16970` | `00542e728da72349c202f9ce9ca1862dc01e5ad4` |
-| CRC32 | `CCFD654F` | `660A6294` |
+| SHA-1 | `bdd061e1b5187c0528928ec0ddb6886b1de16970` | `1bd101581e356d59926abfa824716f2ad26e79bf` |
+| CRC32 | `CCFD654F` | `D0B1B69F` |
 | size | 8 388 608 | 8 388 608 |
 
 ```
@@ -65,7 +65,7 @@ python3 tools/make_bps.py apply retail.gba dist/crashbandicootxs_archipelago.bps
 
 `dist/crashbandicootxs_solo_seeds.bps` makes the solo-mode ROM instead, for
 playing in-game seeds (section 8). It differs in one byte, `T + 0x09` = `01`:
-SHA-1 `5eb914d93fd2674356752df74f5bd062890c0e86`, CRC32 `637ABACE`.
+SHA-1 `e0796776d9badda719958ad78c73f9a50649d114`, CRC32 `D5C16EC5`.
 
 The output of the first patch is the Archipelago-mode ROM with the default table. A
 randomizer then writes its table into that output, as in section 2. An
@@ -510,7 +510,7 @@ ROM's flag, `T + 0x09` bit 0, and nothing in RAM can turn it on.
 - "Levels: shuffled / original" is part of what identifies a game: the same
   pictures with the other setting are another game.
 - The rules come from `games/xs/data/ap_logic.json`, compiled into the ROM.
-  Their id, `logicId` (`8c56` in this build), is on the seed screen. The
+  Their id, `logicId` (`0944` in this build), is on the seed screen. The
   same seed gives the same game only on ROMs with the same id.
 - To get a seed's tables without the game, run `tools/ap_seed.py show SEED`.
   Its `--json` writes the game for `tools/ap_config.py --json`. Another
@@ -520,7 +520,9 @@ ROM's flag, `T + 0x09` bit 0, and nothing in RAM can turn it on.
 
 ## 9. Logic notes for a randomizer
 
-These come from the game's code, not from a logic audit:
+The full rules per location are in `games/xs/data/ap_logic.json`, with a
+table in `docs/archipelago.md`, "The logic". An Archipelago world can use
+them as they are. These notes come from the game's code:
 
 - World N+1's page opens when world N's boss is beaten (locally). A
   world's boss shows when the received crystals reach `bossCrystals[N]`.

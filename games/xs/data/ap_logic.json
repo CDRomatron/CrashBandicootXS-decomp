@@ -2,36 +2,36 @@
   "about": "The rules of the in-game seeds (solo mode): what the player needs to reach each location. Read docs/archipelago.md, 'In-game seeds', before changing it: any change gives every seed a new game, and saves of older seeds are refused.",
 
   "boss_crystals": [5, 10, 15, 20],
-  "relics_hold_progression": false,
-  "also_progression": ["turbo_run"],
+  "relics_hold_progression": true,
+  "also_progression": [],
 
   "levels": {
-    "JUNGLE_JAM": {"requires": ""},
+    "JUNGLE_JAM": {"requires": "", "locations": {"platinum_relic": "turbo_run"}},
     "SHIPWRECKED": {"requires": ""},
-    "TEMPLE_OF_BOOM": {"requires": "", "locations": {"gem_path_gem": "red_gem"}},
-    "FROSTBITE_CAVERN": {"requires": ""},
-    "JUST_IN_SLIME": {"requires": ""},
-    "SNOW_CRASH": {"requires": "super_body_slam", "locations": {"gem_path_gem": "blue_gem"}},
-    "ROCKET_RACKET": {"requires": "super_body_slam"},
-    "JUST_HANGIN": {"requires": "super_body_slam", "locations": {"gem_path_gem": "green_gem"}},
-    "SHARK_ATTACK": {"requires": "super_body_slam"},
-    "RUINED": {"requires": "super_body_slam"},
-    "SNOW_JOB": {"requires": "super_body_slam and double_jump"},
-    "ACE_OF_SPACE": {"requires": "super_body_slam and double_jump", "locations": {"gem_path_gem": "yellow_gem"}},
-    "SUNKEN_CITY": {"requires": "super_body_slam and double_jump"},
-    "DOWN_THE_HOLE": {"requires": "super_body_slam and double_jump"},
-    "BLIMP_BONANZA": {"requires": "super_body_slam and double_jump"},
-    "STAR_TO_FINISH": {"requires": "super_body_slam and double_jump and tornado_spin"},
-    "AIR_SUPPLY": {"requires": "super_body_slam and double_jump and tornado_spin"},
-    "NO_FLY_ZONE": {"requires": "super_body_slam and double_jump and tornado_spin"},
-    "DRIP_DRIP_DRIP": {"requires": "super_body_slam and double_jump and tornado_spin"},
-    "FINAL_COUNTDOWN": {"requires": "super_body_slam and double_jump and tornado_spin"}
+    "TEMPLE_OF_BOOM": {"requires": "", "locations": {"gem_path_gem": "red_gem and double_jump", "platinum_relic": "turbo_run"}},
+    "FROSTBITE_CAVERN": {"requires": "", "locations": {"platinum_relic": "turbo_run"}},
+    "JUST_IN_SLIME": {"requires": "", "locations": {"platinum_relic": "turbo_run"}},
+    "SNOW_CRASH": {"requires": "", "locations": {"gem_path_gem": "blue_gem and double_jump", "platinum_relic": "turbo_run"}},
+    "ROCKET_RACKET": {"requires": ""},
+    "JUST_HANGIN": {"requires": "", "locations": {"crate_gem": "super_body_slam and double_jump and tornado_spin and green_gem", "gem_path_gem": "super_body_slam and double_jump and tornado_spin and green_gem", "platinum_relic": "turbo_run"}},
+    "SHARK_ATTACK": {"requires": ""},
+    "RUINED": {"requires": "", "locations": {"crate_gem": "double_jump", "blue_gem": "double_jump and tornado_spin", "platinum_relic": "turbo_run"}},
+    "SNOW_JOB": {"requires": "", "locations": {"platinum_relic": "turbo_run"}},
+    "ACE_OF_SPACE": {"requires": "double_jump", "locations": {"crate_gem": "tornado_spin and yellow_gem", "gem_path_gem": "tornado_spin and yellow_gem", "platinum_relic": "turbo_run"}},
+    "SUNKEN_CITY": {"requires": ""},
+    "DOWN_THE_HOLE": {"requires": "double_jump", "locations": {"crate_gem": "super_body_slam", "platinum_relic": "turbo_run"}},
+    "BLIMP_BONANZA": {"requires": ""},
+    "STAR_TO_FINISH": {"requires": "double_jump", "locations": {"red_gem": "tornado_spin", "platinum_relic": "turbo_run"}},
+    "AIR_SUPPLY": {"requires": ""},
+    "NO_FLY_ZONE": {"requires": ""},
+    "DRIP_DRIP_DRIP": {"requires": "double_jump", "locations": {"platinum_relic": "turbo_run"}},
+    "FINAL_COUNTDOWN": {"requires": "double_jump", "locations": {"yellow_gem": "tornado_spin", "platinum_relic": "turbo_run"}}
   },
 
   "bosses": {
     "DINGODILE": {"requires": ""},
-    "N_GIN": {"requires": "super_body_slam"},
-    "TINY": {"requires": "super_body_slam and double_jump"},
-    "NEO_CORTEX": {"requires": "super_body_slam and double_jump and tornado_spin"}
+    "N_GIN": {"requires": ""},
+    "TINY": {"requires": ""},
+    "NEO_CORTEX": {"requires": "double_jump"}
   }
 }

@@ -258,8 +258,8 @@ build with a message.
 | key | meaning |
 |---|---|
 | `boss_crystals` | the crystals each world's boss needs, in a seeded game |
-| `relics_hold_progression` | whether a relic time may hold something needed to finish |
-| `also_progression` | items to keep off the relic times though no rule names them |
+| `relics_hold_progression` | whether a relic time may hold something needed to finish (`true` today) |
+| `also_progression` | more items to place as progression items though no rule names them; it only matters when `relics_hold_progression` is false, to keep them off the relic times |
 | `levels.X.requires` | what every location of level X needs |
 | `levels.X.locations` | what one of them needs too (`crystal`, `crate_gem`, `gem_path_gem`, `sapphire_relic`, ..., `red_gem`, ...) |
 | `bosses.X.requires` | what the boss needs beyond its crystals |
@@ -269,11 +269,27 @@ brackets, for example `"double_jump or (tornado_spin and red_gem)"`. That a
 level's world must be open is built in. Every item a rule names, and the
 crystals, become progression items.
 
-The rules today are cautious. A level, and a boss, needs the powers the
-original game would have given by then: Super Body Slam for world 2's, Double
-Jump too for world 3's, and Tornado Spin too for world 4's, wherever the
-shuffle puts them. Nobody has checked which locations really need each power;
-relaxing a rule after checking makes seeds more varied.
+The rules today, by the level's number in the original order. "Water/blimp"
+levels need nothing for any location. On the others, sapphire and gold need
+what the crystal needs, and platinum needs Turbo Run too. "Slam" is Super
+Body Slam and "Spin" is Tornado Spin.
+
+| level | crystal | crate gem | gem-path or coloured gem |
+|---|---|---|---|
+| 1, 4, 5, 11 | - | - | |
+| 2, 7, 9, 13, 15, 17, 18 (water/blimp) | - | - | 13, green: - |
+| 3 | - | - | path: Red Gem, Double Jump |
+| 6 | - | - | path: Blue Gem, Double Jump |
+| 8 | - | Slam, Double Jump, Spin, Green Gem | path: the same |
+| 10 | - | Double Jump | blue: Double Jump, Spin |
+| 12 | Double Jump | Double Jump, Spin, Yellow Gem | path: the same |
+| 14 | Double Jump | Double Jump, Slam | |
+| 16 | Double Jump | Double Jump | red: Double Jump, Spin |
+| 19 | Double Jump | Double Jump | |
+| 20 | Double Jump | Double Jump | yellow: Double Jump, Spin |
+
+Beating Neo Cortex needs Double Jump. The other bosses need only their
+crystals.
 
 To change the rules:
 
@@ -294,10 +310,10 @@ same algorithm in Python. Change both together and raise
 
 Checked with `ap_seed_test.py` on 60,000 seeds: the game's own code and the
 Python give the same tables, and a separate walk through each game reaches
-every location. With the levels shuffled a seed takes 4.1 tries on average
-and 34 at most (200 are allowed); in the original order, 2 at most.
-On the GBA a 9-try seed took 21 frames, 0.35 s, on a dark screen; by that
-rate the slowest of the 60,000 would take a little over a second.
+every location. With the levels shuffled a seed takes 1.0 tries on average
+and 2 at most (200 are allowed); in the original order, always 1. On average 15
+of the 28 progression items are on relic times, 5 of them platinum.
+On the GBA a 1-try seed took 6 frames, 0.1 s, on a dark screen.
 
 ### Tools
 
