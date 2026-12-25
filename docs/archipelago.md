@@ -7,7 +7,8 @@ as it should. The Archipelago patch is the difference between this ROM
 and the original.
 
 For the exact ROM and RAM addresses a randomizer or an Archipelago
-client needs, see `docs/ap_integration.md`.
+client needs, see `docs/ap_integration.md`. To write the Archipelago world,
+start with `docs/apworld.md`.
 
 ## The idea: two inventories
 
@@ -296,7 +297,9 @@ To change the rules:
 1. Edit `ap_logic.json` and run `python3 tools/ap_logic.py --check`.
 2. Run `python3 tools/ap_seed_test.py`. It must report 0 bad seeds. If the
    tries get near 200, the rules leave too little room.
-3. Build. The logic id changes, so every seed is a new game and saves of
+3. Run `python3 tools/ap_world_data.py`, which writes the rules to
+   `docs/ap_world_data.json` for the Archipelago world.
+4. Build. The logic id changes, so every seed is a new game and saves of
    older seeds are refused.
 
 ### The generator
@@ -335,7 +338,8 @@ ROM to this build (`crashbandicootxs_solo_seeds.bps` to its solo-mode copy), mad
 `tools/ap_boottest.py` boots the ROM in mGBA (its GDB stub) and checks
 the block, the boss gate, a local crystal, solo mode with a changed
 level order, the items shown on the level select and by a pickup, and a
-seed entered, saved and loaded (`--script block|gate|boss|crystal|solo|display|seed`).
+seed entered, saved and loaded, a client's writes and both goals
+(`--script block|gate|boss|crystal|solo|display|seed|client|goal|megamix`).
 
 ## Files
 

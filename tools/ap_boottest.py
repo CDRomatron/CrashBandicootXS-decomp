@@ -36,6 +36,18 @@ Each script boots a fresh copy of the ROM with no save:
   and the game saved, the tables wiped and the slot loaded: the same
   tables again, and Dingodile's item received. A slot of another logic
   (its id poked) isn't loaded. Prints how long the generator took;
+- client: Archipelago mode played as a client would: before the level
+  select it writes the tables in RAM (slots 0 and 7 swapped, world 1's boss
+  at 2 crystals) and the received half (2 crystals, a tag in
+  receivedIndex): the boss shows and the first entry starts Just Hangin'.
+  A game saved with a local crystal, then loaded over another tag and other
+  items: the saved ones are back with the crystal's location, and the
+  client's tables are untouched;
+- goal: Neo Cortex beaten (exits poked) with nothing received: locations[23]
+  bit 6, still set back at the level select after the credits, and no
+  Mega-Mix;
+- megamix: the same with every item received: Mega-Mix follows, and
+  locations[24] bit 6 is set too;
 - display: a copy patched so that Jungle Jam's locations hold other items:
   the level select's five icons have those items' art; the crystal's
   pickup is a platinum relic in its own palette, and touching it still
@@ -343,6 +355,79 @@ def script_seed(st, syms):
     yield from act(table(st, "loaded"))
 
 
+CLIENT_ORDER = [7, 1, 2, 3, 4, 5, 6, 0] + list(range(8, 20))
+CLIENT_RECV = struct.pack("<H6B", 0xA55A, 2, 0, 0, 0, 0, 0x80)
+OTHER_RECV = struct.pack("<H6B", 0x1234, 9, 1, 1, 1, 1, 0x0F)
+EVERYTHING = struct.pack("<H6B", 1, 20, 24, 20, 20, 20, 0xFF)
+
+
+def write_recv(st, recv):
+    def poke(g):
+        for i in range(0, 8, 4):
+            g.write(AP + AP_RECV + i, recv[i:i + 4])
+        event(st, "Poke", "recv", recv.hex())
+    return poke
+
+
+def script_client(st, syms):
+    def tables(g):
+        event(st, "Magic", g.read(AP, 8).hex(), g.read(AP + AP_STATUS, 1)[0])
+        g.write(AP_TABLE + 0x0C, bytes([2, 10, 15, 20]))
+        for i in range(0, 20, 4):
+            g.write(AP_TABLE + 0x10 + i, bytes(CLIENT_ORDER[i:i + 4]))
+
+    def page(g):
+        ls = u32(g, syms["gLevelSelect"])
+        event(st, "Page", "start", {"world": u32(g, ls + LS_WORLD), "last_index": u32(g, ls + LS_LAST_INDEX)})
+
+    def crystal(g):
+        a = u32(g, u32(g, syms["gLevelSelect"]) + LS_SAVE) + PROGRESS_LEVELS + 4 * 3
+        g.write(a, struct.pack("<I", u32(g, a) | 1))
+        event(st, "Poke", "Frostbite Cavern's crystal, locally")
+
+    def act(action):  # actions run a frame late
+        st.actions.append(action)
+        yield from B.wait(4)
+
+    yield from B.wait(20)  # the legal notice, or the title
+    yield from act(tables)
+    yield from act(write_recv(st, CLIENT_RECV))
+    yield from to_level_select(st)
+    yield from act(page)
+    yield from act(ap_block(st, "started"))
+    yield from act(crystal)
+    yield from press(B.KEY_START, 150)
+    yield from press(KEY_DOWN, 12)
+    yield from press(KEY_DOWN, 12)
+    yield from press(KEY_A, 20)
+    yield from press(KEY_A, 120)  # into slot 1
+    yield from press(B.KEY_B, 200)
+    yield from act(write_recv(st, OTHER_RECV))
+    yield from press(B.KEY_START, 150)
+    yield from press(KEY_A, 20)
+    yield from press(KEY_A, 200)
+    yield from act(ap_block(st, "loaded"))
+    yield from act(table(st, "loaded"))
+    yield from press(KEY_A, 300)
+
+
+def script_goal(st, syms, recv=None):
+    yield from to_level_select(st)
+    if recv:
+        st.actions.append(write_recv(st, recv))
+        yield from B.wait(4)
+    st.level = LEVEL_DINGODILE + 3
+    yield from press(KEY_A, 300)
+    yield from until_level_select(st, exit_room(syms, st), limit=30000, start_too=True)
+    yield from B.wait(60)
+    st.actions.append(ap_block(st, "after the credits"))
+    yield from B.wait(4)
+
+
+def script_megamix(st, syms):
+    yield from script_goal(st, syms, EVERYTHING)
+
+
 # Jungle Jam's locations as other items: its crystal a platinum relic, its
 # crate gem another player's, its relics a crystal, Tornado Spin, nothing
 DISPLAY_PATCH = ["--ap", "--display", "0=5", "--display", "1=14", "--display", "3=1",
@@ -405,7 +490,8 @@ def script_display(st, syms):
 
 
 SCRIPTS = {"display": script_display, "block": script_block, "gate": script_gate, "boss": script_boss, "crystal": script_crystal,
-           "solo": script_solo, "seed": script_seed}
+           "solo": script_solo, "seed": script_seed,
+           "client": script_client, "goal": script_goal, "megamix": script_megamix}
 
 
 def check(name, log, rom_table):
@@ -446,6 +532,27 @@ def check(name, log, rom_table):
             need(a["locations"][LEVEL_DINGODILE] & 0x40, "locations[Dingodile]: cleared (bit 6)")
             need(a["localFlags"] & FLAG_SUPER_BODY_SLAM, "localFlags: Dingodile beaten (super body slam bit)")
             need(a["recv"] == "00" * 8, "the power is not received: recv unchanged")
+    elif name == "client":
+        blocks = {e[0]: e[1] for e in kind("Ap")}
+        need(len(blocks) == 2, "two block samples")
+        need([e for e in kind("Magic")] == [[AP_MAGIC.hex(), 1]], "before the title: the block is ready, no game yet")
+        need([e[1] for e in kind("Page")] == [{"world": 0, "last_index": 5}], "world 1's boss shows at 2 crystals")
+        need(kind("LevelChosen")[-1:] == [[LEVEL_JUST_HANGIN]], "the first entry starts Just Hangin'")
+        if len(blocks) == 2:
+            a, b = blocks["started"], blocks["loaded"]
+            need(a["recv"] == CLIENT_RECV.hex(), "New Game keeps what the client wrote")
+            need(a["status"] == 3 and not any(a["locations"]), "in game, nothing checked")
+            need(b["recv"] == CLIENT_RECV.hex(), "loaded: the slot's items and tag")
+            need([i for i, x in enumerate(b["locations"]) if x] == [3] and b["locations"][3] & 1,
+                 "loaded: the saved crystal's location only")
+            t = bytes.fromhex(kind("Table")[0][1])
+            need(list(t[0x0C:0x24]) == [2, 10, 15, 20] + CLIENT_ORDER, "loaded: the client's tables stay")
+    elif name in ("goal", "megamix"):
+        need(len(aps) == 1, "a block sample")
+        if aps:
+            loc = aps[0]["locations"]
+            need(loc[23] & 0x40, "locations[Neo Cortex]: beaten")
+            need(bool(loc[24] & 0x40) == (name == "megamix"), "locations[Mega-Mix]: %s" % (name == "megamix"))
     elif name == "seed":
         blocks = {e[0]: e[1] for e in kind("Ap")}
         tables = {e[0]: bytes.fromhex(e[1]) for e in kind("Table")}
@@ -516,7 +623,7 @@ def main():
             rom_path = tempfile.mktemp(suffix=".gba")
             subprocess.run([sys.executable, "tools/ap_config.py", "patch", args.rom, rom_path]
                            + {"solo": SOLO_PATCH, "display": DISPLAY_PATCH, "seed": ["--solo"]}[name], check=True)
-        if name == "solo":
+        if name in ("solo", "client"):
             # what LevelSelectLoop returned: the level the entry starts
             extra = {level_bp: lambda g: ["LevelChosen", g.reg(0)]}
         if name == "seed":

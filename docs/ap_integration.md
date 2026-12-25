@@ -4,7 +4,8 @@ This is the hand-off spec for a project that drives this ROM: a
 standalone randomizer, which patches ROM bytes, or an Archipelago world
 and client, which patch the ROM and then read and write RAM while the
 game runs. It lists every address and value such a project needs. The
-design behind it is in `docs/archipelago.md`.
+design behind it is in `docs/archipelago.md`. To write the Archipelago world and
+client, start with `docs/apworld.md`, which uses the addresses given here.
 
 Address summary (all fixed, except `T`):
 
@@ -69,8 +70,8 @@ SHA-1 `e0796776d9badda719958ad78c73f9a50649d114`, CRC32 `D5C16EC5`.
 
 The output of the first patch is the Archipelago-mode ROM with the default table. A
 randomizer then writes its table into that output, as in section 2. An
-Archipelago world can ship this `.bps` as its base patch and apply its
-per-seed table bytes on top.
+Archipelago world does the same from a `bsdiff4` patch, the format that
+Archipelago supports: see `docs/apworld.md`, "The patch".
 
 To remake the patch after a code change, build the original from the
 commit before the Archipelago changes. The decomp rebuilds the retail ROM
@@ -282,14 +283,14 @@ this game).
 5. **Read checks** by polling `locations[0..24]` and `localFlags` bits
    0-3, and map each set bit to its location id (section 5). Bits only
    ever go from 0 to 1 within a game. Leaving the title screen, for a new
-   game or a saved one, clears them all. Loading a save then sets them
-   from that save.
+   game or a saved one, clears them all, and so does loading from the level
+   select's menu. Loading a save then sets them from that save, which may
+   belong to another multiworld: `docs/apworld.md`, "Whose save is it?".
 6. **Goal**: Neo Cortex beaten is `locations[23]` bit 6 (`0x0203FF2F`,
    mask `0x40`). The ending runs straight after. Mega-Mix (level 24) only
    follows Neo Cortex when completion is over 99%, so it is an optional
    goal; if you use it, Mega-Mix won is `locations[24]` bit 6
-   (`0x0203FF30`, mask `0x40`). The Mega-Mix bit has not been tested in
-   an emulator.
+   (`0x0203FF30`, mask `0x40`).
 
 The game saves the 8 `recv` bytes with each save slot and restores them
 on load, so a save played offline keeps its items. The save record is the
@@ -534,6 +535,9 @@ them as they are. These notes come from the game's code:
 - Powers come only from `recv.items`. A location that needs a power
   needs that item, not the boss.
 - Relic tiers nest: a platinum time also checks gold and sapphire.
+- A level's relics need its crystal first: the time trial's stopwatch only
+  appears once the crystal is in the committed progress
+  (`Stopwatch::Spawn`, `IsCrystalSaved`).
 
 ## 10. Tools in this repository
 
@@ -544,6 +548,9 @@ them as they are. These notes come from the game's code:
   whole tables: an id left out is `0`, nothing.
 - `tools/ap_locations.py [OUT]` writes `ap_locations.json`: the levels and
   the 112 locations, with ids, names and default items, as data.
+- `tools/ap_world_data.py [--check]` writes `docs/ap_world_data.json`: the
+  items, locations, rules, addresses and relic times for an Archipelago
+  world. Run it again after a change to the logic or the levels.
 - `tools/ap_logic.py --check` checks `games/xs/data/ap_logic.json`; the
   build runs it with `--header`.
 - `tools/ap_seed.py show SEED [--original-levels] [--json OUT]` prints a
@@ -579,6 +586,13 @@ Checked in mGBA with `tools/ap_boottest.py`:
 - The level order. With slots 0 and 7 swapped, a new game's first entry
   starts Just Hangin' (only `locations[7]` changed, and Jungle Jam's
   byte stayed 0).
+- A client's writes in Archipelago mode. Boss thresholds and a level order
+  written at `0x0203FC00` before the title are used on the level select. The
+  `recv` bytes written then survive New Game. Loading a save brings back its
+  8 `recv` bytes and its locations, and leaves the tables as written.
+- Both goals. Neo Cortex beaten sets `locations[23]` bit 6, which is still set
+  at the level select after the credits. With every item received, Mega-Mix
+  follows and sets `locations[24]` bit 6 too. The tests force the wins.
 - The BPS patch. Applied by mGBA's own patcher (`-p`) to the original ROM,
   it matches this build in every sampled span, including all of the new
   code and the table.
@@ -593,7 +607,5 @@ Not yet checked:
 - The tiles Tiny and Neo Cortex drop, and N. Gin's screen after the fight.
   They use the same code as Dingodile's.
 - The pickup sounds, by ear.
-- The Mega-Mix goal bit.
-- A client writing the tables at `0x0203FC00` in Archipelago mode.
 - A cartridge save carried over a power cycle with a seed in it: the test
   saves, reads the EEPROM back and loads in one session.
