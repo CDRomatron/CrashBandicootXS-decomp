@@ -26,13 +26,13 @@ The ROM to patch is the one this branch builds (`make` writes
 `crashbandicootxs.gba`, 8 MiB). It is **not** the retail ROM: the
 archipelago code and tables exist only in this build.
 
-Build these values come from (2026-12-24, branch `archipelago`, table
+Build these values come from (2026-12-25, branch `archipelago`, table
 version 2):
 
 | | |
 |---|---|
 | file size | 8 388 608 bytes (0x800000) |
-| SHA-1 | `1bd101581e356d59926abfa824716f2ad26e79bf` |
+| SHA-1 | `fb786972a650f34760304aa20af5434a3b277eea` |
 | `gApConfig` ROM offset | `0x7E7BDC` (bus `0x087E7BDC`) |
 
 **The config table's offset moves whenever the game code changes.** Do
@@ -56,8 +56,8 @@ is refused.
 
 | | input (retail, Europe) | output (this build) |
 |---|---|---|
-| SHA-1 | `bdd061e1b5187c0528928ec0ddb6886b1de16970` | `1bd101581e356d59926abfa824716f2ad26e79bf` |
-| CRC32 | `CCFD654F` | `D0B1B69F` |
+| SHA-1 | `bdd061e1b5187c0528928ec0ddb6886b1de16970` | `fb786972a650f34760304aa20af5434a3b277eea` |
+| CRC32 | `CCFD654F` | `1F01F286` |
 | size | 8 388 608 | 8 388 608 |
 
 ```
@@ -66,7 +66,7 @@ python3 tools/make_bps.py apply retail.gba dist/crashbandicootxs_archipelago.bps
 
 `dist/crashbandicootxs_solo_seeds.bps` makes the solo-mode ROM instead, for
 playing in-game seeds (section 8). It differs in one byte, `T + 0x09` = `01`:
-SHA-1 `e0796776d9badda719958ad78c73f9a50649d114`, CRC32 `D5C16EC5`.
+SHA-1 `d67b885bd0a0f5a17394f9f6ebae173e28eff186`, CRC32 `1A712ADC`.
 
 The output of the first patch is the Archipelago-mode ROM with the default table. A
 randomizer then writes its table into that output, as in section 2. An

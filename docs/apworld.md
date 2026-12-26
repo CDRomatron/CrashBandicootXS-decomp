@@ -152,7 +152,7 @@ computer applies it to their own copy.
 | MD5 | `b282e479e10aea057e762de7b9d4ca4b` |
 | SHA-1 | `bdd061e1b5187c0528928ec0ddb6886b1de16970` |
 | base patch | `dist/crashbandicootxs_archipelago.bsdiff4` (32 KiB) |
-| result, before the seed's bytes | MD5 `1964815259952950ef79be31d1d49bde`, SHA-1 `1bd101581e356d59926abfa824716f2ad26e79bf` |
+| result, before the seed's bytes | MD5 `333c26a57b5a4e61b0383a58858ce8ab`, SHA-1 `fb786972a650f34760304aa20af5434a3b277eea` |
 
 The US release (The Huge Adventure) is another ROM, and the patch does not fit
 it. Never put a ROM in the world.
